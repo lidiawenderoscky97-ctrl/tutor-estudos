@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="98">
+<meta name="versao" content="99">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -869,7 +869,7 @@ function gerarMetas(manterFeitas){
   save();
 }
 function focos(min){
-  const pc = S.config.pomodoro; if(!pc || pc.ativo!==false){ const f = (pc&&pc.foco)||25, n = Math.max(1, Math.round(min/f)); return `${n} pomodoro${n>1?'s':''} de ${f} min`; }
+  const pc = S.config.pomodoro; if(!pc || pc.ativo!==false){ const f = (pc&&pc.foco)||25, n = Math.floor(min/f), r = Math.round(min - n*f); return n ? `${n} pomodoro${n>1?'s':''} de ${f} min${r>=5 ? ' + ' + r + ' min' : ''}` : `1 pomodoro de ${Math.round(min)} min`; }
   if(min <= 50) return `1 foco de ${min} min`;
   const k = Math.ceil(min/50), f = r5(min/k);
   return `${k} focos de ~${f} min`;
@@ -950,9 +950,10 @@ async function iniciarLivre(){
   S.timer = novoTimer(null, 'Estudo livre'); if(S.timer.modo!=='pomodoro'){ S.timer = {metaId:null, label:'Estudo livre', modo:'pomodoro', fase:'foco', faseInicio:Date.now(), faseFeito:0, focoAcum:0, feitos:0}; }
   somAviso(true); save(); render();
 }
-const rotuloBotaoTimer = () => { const t = S.timer; return t && t.fase==='esperaPausa' ? '☕ Começar pausa' : t && t.fase==='espera' ? '▶ Começar foco' : rodando() ? '⏸ Pausar' : '▶ Retomar'; };
+const rotuloBotaoTimer = () => { const t = S.timer; return t && t.metaBatida ? '+15 min' : t && t.fase==='esperaPausa' ? '☕ Começar pausa' : t && t.fase==='espera' ? '▶ Começar foco' : rodando() ? '⏸ Pausar' : '▶ Retomar'; };
 function pausarTimer(){
   const t = S.timer; if(!t) return; somAviso(true);
+  if(t.metaBatida) return maisTempoTimer(15);
   if(t.modo==='pomodoro'){
     if(t.fase==='espera'){ t.fase='foco'; t.faseFeito=0; t.faseInicio=Date.now(); }
     else if(t.fase==='esperaPausa'){ t.fase='pausa'; t.faseFeito=0; t.faseInicio=Date.now(); }
@@ -1003,6 +1004,7 @@ function somAviso(soPreparar){
 }
 function textoTimer(){
   const t = S.timer; if(!t) return '';
+  if(t.metaBatida) return 'meta cumprida';
   if(t.modo!=='pomodoro') return fmtRel(tempoTimer());
   if(t.fase==='espera') return 'pausa acabou';
   if(t.fase==='esperaPausa') return 'foco acabou';
@@ -1011,7 +1013,8 @@ function textoTimer(){
 function desenharCron(){
   const el = document.getElementById('cron'); if(!el) return;
   const t = S.timer; if(!t){ el.innerHTML=''; return; }
-  const acao = t.modo==='pomodoro' && t.fase==='esperaPausa' ? `<button onclick="comecarPausa()">Começar pausa</button><button onclick="pularPausa()">Pular pausa</button>`
+  const acao = t.metaBatida ? `<button onclick="maisTempoTimer(15)">+15 min</button>`
+             : t.modo==='pomodoro' && t.fase==='esperaPausa' ? `<button onclick="comecarPausa()">Começar pausa</button><button onclick="pularPausa()">Pular pausa</button>`
              : t.modo==='pomodoro' && t.fase==='pausa' ? `<button onclick="pularPausa()">Pular pausa</button>`
              : t.modo==='pomodoro' && t.fase==='espera' ? `<button onclick="pausarTimer()">Começar foco</button>`
              : `<button onclick="pausarTimer()">${rodando()?'Pausar':'Retomar'}</button>`;
@@ -1036,9 +1039,35 @@ function cardPomodoro(){
         ${t.metaId ? `<button class="b" onclick="caixaAberta='${t.metaId}';render()">Concluir meta</button>` : `<button class="b" onclick="registrarLivre()">Registrar estudo</button>`}
         <button class="g" onclick="pararTimer()">Parar</button></div></div></div>`;
 }
+// Tempo previsto da meta cumprido (somando os pomodoros): para o relógio, toca o sinal e pergunta se quer mais tempo
+function alvoMetaMs(t){ if(!t || !t.metaId) return 0; const {meta} = acharMeta(t.metaId); if(!meta || meta.feita || !(+meta.min)) return 0; return ((+meta.min) + (+t.extraMin||0)) * 60000; }
+function checarMetaBatida(){
+  const t = S.timer, alvo = alvoMetaMs(t); if(!alvo || t.metaBatida || tempoTimer() < alvo) return false;
+  if(t.modo==='pomodoro'){ if(t.fase==='foco' && t.faseInicio){ t.faseFeito = decorridoFase(t); t.faseInicio = null; } }
+  else if(t.inicio){ t.acum += Date.now() - t.inicio; t.inicio = null; }
+  t.metaBatida = true; somAviso();
+  avisar(`Tempo da meta cumprido: ${hm(alvo/60000)} de foco. Conclua a meta ou escolha mais tempo.`);
+  save(); render(); return true;
+}
+function maisTempoTimer(v){
+  const t = S.timer; if(!t) return; somAviso(true);
+  t.extraMin = (+t.extraMin||0) + v; t.metaBatida = false;
+  if(t.modo==='pomodoro'){ if(t.fase==='foco' && !t.faseInicio) t.faseInicio = Date.now(); else if(t.fase==='espera'){ t.fase='foco'; t.faseFeito=0; t.faseInicio=Date.now(); } }
+  else if(!t.inicio) t.inicio = Date.now();
+  avisar(`Mais ${v} min nesta meta. Bom estudo!`); save(); render();
+}
+function bannerMetaBatida(compacto){
+  const t = S.timer; if(!t || !t.metaBatida || !t.metaId) return '';
+  const {meta} = acharMeta(t.metaId); if(!meta) return '';
+  const bt = [15,30,45,60].map(v => `<button class="g" onclick="maisTempoTimer(${v})">+${v} min</button>`).join('');
+  return `<div class="alert ok" style="margin:0 0 14px"><b>✅ Tempo da meta cumprido!</b> Você fez ${hm(tempoTimer()/60000)} de foco, o previsto para esta meta${t.extraMin ? ' com o tempo extra' : ''}.
+    <div style="margin-top:8px">Quer mais tempo neste assunto?</div>
+    <div class="inl" style="margin:6px 0 0">${bt}<button class="b" onclick="caixaAberta='${t.metaId}';ir('hoje')">Não, concluir a meta</button></div></div>`;
+}
 setInterval(() => {
   if(!S || !S.timer) return;
-  if(avancarPomodoro()) return;
+  const mudouFase = avancarPomodoro();
+  if(checarMetaBatida() || mudouFase) return;
   if(rodando()){
     const b = document.querySelector('#cron b'); if(b) b.textContent = textoTimer();
     const p = document.getElementById('pomo-t'); if(p && ehPomo()) p.textContent = fmtMin(durFase(S.timer)-decorridoFase(S.timer));
@@ -1415,7 +1444,7 @@ function vPainel(){
     <div class="kpi">${anel(cob,'var(--gold)')}<div><div class="mut">Cobertura do edital</div><div class="big">${pct(cob)}</div><div class="mut">do conteúdo estudado</div></div></div></div>
     ${(alvoQ => alvoQ ? `<div class="kpi">${anel(Math.min(1, sem.q/alvoQ),'var(--ok)',64,sem.q>=alvoQ?'✓':Math.round(sem.q/alvoQ*100)+'%')}<div><div class="mut">Meta semanal de questões</div><div class="big">${sem.q}<span class="mut" style="font-size:15.5px"> / ${alvoQ}</span></div><div class="mut">${sem.q>=alvoQ?'meta batida!':'faltam '+(alvoQ-sem.q)} · <button class="lk" onclick="ir('plano')">alterar</button></div></div></div>` : '')(+S.config.metaQSemana||0)}
     ${(ht => `<div class="kpi"><span style="font-size:30px;width:48px;text-align:center;flex:none">⏱️</span><div><div class="mut">Horas totais de estudo</div><div class="big">${hm(ht.meta)}</div><div class="mut">em metas concluídas${ht.tudo > ht.meta ? ` · ${hm(ht.tudo)} contando estudo avulso` : ''}</div></div></div>`)(horasTotais())}</div></div>`;
-  h += cardPomodoro() + (!S.timer ? `<div class="card" style="margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>Pomodoro livre</b><div class="mut">Para estudar fora das metas. Ao terminar, o tempo de foco vai para o Registro avulso.</div></div><button class="b" onclick="iniciarLivre()">▶ Iniciar pomodoro</button></div>` : '');
+  h += bannerMetaBatida() + cardPomodoro() + (!S.timer ? `<div class="card" style="margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>Pomodoro livre</b><div class="mut">Para estudar fora das metas. Ao terminar, o tempo de foco vai para o Registro avulso.</div></div><button class="b" onclick="iniciarLivre()">▶ Iniciar pomodoro</button></div>` : '');
   const pend = metas.filter(x=>!x.feita).slice(0,4);
   h += `<div class="g2"><div class="col"><div class="card"><h2>Próximas metas de hoje <button class="g" onclick="ir('hoje')">Ver todas</button></h2>
     ${pend.length ? pend.map(x=>{ if(x.tipo==='fixa') return `<div class="item"><div style="min-width:0"><span class="tipo fixa">Atividade fixa</span> <b>${esc(x.nome)}</b><div class="mut">${hm(x.min)}</div></div><button class="g" onclick="iniciarMeta('${x.id}');ir('hoje')">▶ Iniciar</button></div>`;
@@ -1451,7 +1480,7 @@ function vHoje(){
       <div><span class="ic">📚</span><span><small>Matérias hoje${abAtivo()?' · Ciclo '+cicloDoDia(hoje()):''}</small><b>${nMat} ${nMat===1?'matéria':'matérias'}</b><small>${metas.length} ${metas.length===1?'meta':'metas'} no dia · <button class="lk" style="font-size:inherit" onclick="irCiclo()">tipo de ciclo</button></small></span></div>
       <div><span class="ic">🎯</span><span><small>Metas do dia</small><b>${hm(plan)}</b><small>${nFeitas} de ${metas.length} concluídas</small></span></div>
       <div><span class="ic">⏱️</span><span><small>Estudo de hoje</small><b>${hm(estudado)}</b><small>tempo registrado</small></span></div></div>`
-    + cardPomodoro() + `<div class="prog"><div class="cab"><h2>Progresso diário</h2><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut">${hm(feitoMin)} de ${hm(plan)}</span><span class="pc">${Math.round(p*100)}%</span>
+    + bannerMetaBatida() + cardPomodoro() + `<div class="prog"><div class="cab"><h2>Progresso diário</h2><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut">${hm(feitoMin)} de ${hm(plan)}</span><span class="pc">${Math.round(p*100)}%</span>
       <button class="g" onclick="confirmar('Refazer as metas pendentes de hoje? As concluídas ficam.').then(ok=>{if(ok){gerarMetas(true);render();}})">Refazer pendentes</button></span></div>
       <div class="bar"><i style="width:${p*100}%"></i></div>${avisoHoje?`<div class="alert info" style="margin-top:12px">${esc(avisoHoje)}</div>`:''}`;
   const atr = metasAtrasadas();
