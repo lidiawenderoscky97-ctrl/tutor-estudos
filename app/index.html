@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="102">
+<meta name="versao" content="103">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -434,6 +434,8 @@ function migrar(){
   const daV1 = S && S.config && S.config.blocoMax === undefined;
   S = Object.assign(padrao(), S);
   S.config = Object.assign(padrao().config, S.config);
+  // v103: o padrão passou a ser "assunto só de teoria"; quem já tinha andamento no modo antigo tem o andamento convertido
+  if(S.config.fasesAssunto === undefined){ if(S.materias && S.materias.length){ try{ if(!S.config.reparoParcial) repararParciais(); converterFases('teoria+questoes', 'teoria'); }catch(e){} S.config.metasSig = 'refazer'; } S.config.fasesAssunto = 'teoria'; }
   setTimeout(() => { try{ if(S && S.materias && S.materias.length && !S.config.reparoParcial){ repararParciais(); save(); if(typeof render === 'function') render(); } }catch(e){} }, 0);
   if(daV1){ S.config.blocoMin = 30; S.config.blocoMax = 120; }
   (S.materias||[]).forEach(m => { if(m.estat && (m.estat.itens||[]).some(Array.isArray)) m.estat.itens = anItens(m); });
@@ -625,16 +627,37 @@ function fatorFraco(t){
   const ix = indice(t.id); if(ix.q < 5 || ix.p == null || ix.p >= lim()) return 1;
   return Math.min(1.6, 1 + (lim() - ix.p) * 2);
 }
-function tempoTopico(m,t){
+// Tempo do assunto: 'teoria' (padrão) = todo o tempo do assunto é teoria; 'teoria+questoes' = depois da teoria vem um bloco de questões.
+const modoFases = modo => (modo || S.config.fasesAssunto || 'teoria');
+function tempoTopico(m,t,modo){
   const nv = F_NIVEL[m.nivel] || 1, fi = fatorIncid(m,t);
   const teoria = t.paginas > 0 ? t.paginas * (+S.config.ritmoPag||2) * nv : SEM_PAG[t.incid||2] * nv;
   const quest = teoria * .4 * fi;
+  if(modoFases(modo) === 'teoria') return {teoria: teoria + quest, quest: 0, total: teoria + quest};
   return {teoria, quest, total: teoria + quest};
 }
+// troca o jeito de dividir o assunto mantendo o tempo já estudado de cada um
+function converterFases(de, para){
+  S.materias.forEach(m => m.topicos.forEach(t => {
+    if(t.status === 'concluido' || !(t.feitos || t.parcial)) return;
+    const velho = blocosTopico(m, t, de), novo = blocosTopico(m, t, para);
+    let min = velho.slice(0, Math.min(t.feitos||0, velho.length)).reduce((a,b) => a + b.min, 0) + (+t.parcial||0), k = 0;
+    while(k < novo.length && min >= novo[k].min - 4){ min -= novo[k].min; k++; }
+    t.feitos = k; if(k < novo.length && min > 4) t.parcial = Math.round(min); else delete t.parcial;
+    if(k >= novo.length){ t.status = 'concluido'; agendarPrimeira(m.id, t.id); }
+  }));
+}
+function setFasesAssunto(v){
+  const de = modoFases(); if(v === de) return;
+  converterFases(de, v); S.config.fasesAssunto = v;
+  if(S.materias.length) gerarMetas(true);
+  avisoCfg = v === 'teoria' ? 'Agora o tempo de cada assunto é todo de teoria. O que você já estudou foi mantido e as metas pendentes de hoje foram refeitas.' : 'Agora cada assunto tem a teoria e, depois dela, um bloco de questões. O que você já estudou foi mantido.';
+  save(); render();
+}
 // Cada assunto tem duas fases: primeiro os blocos de teoria; os blocos de questões só vêm depois de toda a teoria.
-function blocosTopico(m,t){
+function blocosTopico(m,t,modo){
   const mx = +S.config.blocoMax||120, mn = +S.config.blocoMin||30;
-  const {teoria, quest} = tempoTopico(m,t);
+  const {teoria, quest} = tempoTopico(m,t,modo);
   const div = total => { const n = Math.max(1, Math.ceil(total / mx)); return {n, dur: Math.min(mx, Math.max(mn, r5(total / n)))}; };
   const T = div(teoria), Q = div(quest), out = [];
   for(let i=0;i<T.n;i++){
@@ -642,7 +665,7 @@ function blocosTopico(m,t){
     if(t.paginas > 0){ de = Math.floor(t.paginas*i/T.n)+1; ate = Math.floor(t.paginas*(i+1)/T.n); }
     out.push({fase:'teoria', parte:i+1, n:T.n, min:T.dur, de, ate});
   }
-  for(let i=0;i<Q.n;i++) out.push({fase:'questoes', parte:i+1, n:Q.n, min:Q.dur, de:null, ate:null});
+  if(quest > 0) for(let i=0;i<Q.n;i++) out.push({fase:'questoes', parte:i+1, n:Q.n, min:Q.dur, de:null, ate:null});
   return out;
 }
 const nTeoria = (m,t) => blocosTopico(m,t).filter(b=>b.fase==='teoria').length;
@@ -653,11 +676,12 @@ const minBloco = (t, b, planejados) => (planejados||0) === 0 ? Math.max(5, r5(b.
 // contava a etapa inteira. Refaz o andamento desses assuntos pelas metas concluídas, devolvendo o tempo que faltou.
 function repararParciais(){
   if(S.config.reparoParcial) return; S.config.reparoParcial = 1;
+  const modoReparo = 'teoria+questoes'; // as metas cortadas eram do modo antigo
   const feitas = Object.values(S.metas||{}).flat().filter(x => x && x.feita && x.tipo === 'conteudo' && x.fase);
   const nomes = [];
   S.materias.forEach(m => m.topicos.forEach(t => {
     const ms = feitas.filter(x => x.topicoId === t.id); if(!ms.length) return;
-    const bl = blocosTopico(m, t), idx = x => bl.findIndex(b => b.fase === x.fase && b.parte === x.parte);
+    const bl = blocosTopico(m, t, modoReparo), idx = x => bl.findIndex(b => b.fase === x.fase && b.parte === x.parte);
     if(!ms.some(x => { const k = idx(x); return k >= 0 && (+x.min||0) < bl[k].min - 4; })) return; // só onde houve meta cortada
     const minutos = bl.map(() => 0); ms.forEach(x => { const k = idx(x); if(k >= 0) minutos[k] += +x.min||0; });
     let k = 0; while(k < bl.length && minutos[k] >= bl[k].min - 4) k++;
@@ -1541,7 +1565,7 @@ const rotuloMeta = x => x.tipo==='conteudo' ? (x.fase==='questoes' ? 'Questões'
 function detalheMeta(x,m,t){
   if(x.tipo==='extra') return `Tempo extra para continuar ${x.origem==='revisao'?'a revisão':x.origem==='reforco'?'o reforço':'o assunto'} · feche com questões do TEC`;
   if(x.tipo==='conteudo' && x.fase==='questoes') return `Questões ${x.parte} de ${x.n} · caderno do TEC só da banca ${S.config.banca?esc(S.config.banca)+' ':''}sobre o assunto, lendo os comentários dos erros`;
-  if(x.tipo==='conteudo') return `Teoria ${x.parte} de ${x.n}` + (x.de ? ` · PDF págs. ${x.de}–${x.ate}` : '') + ' · leia a aula e faça seu resumo; as questões vêm quando a teoria acabar' + incTxt(m,t);
+  if(x.tipo==='conteudo') return `Teoria ${x.parte} de ${x.n}` + (x.de ? ` · PDF págs. ${x.de}–${x.ate}` : '') + (modoFases()==='teoria' ? ' · leia a aula e faça seu resumo' : ' · leia a aula e faça seu resumo; as questões vêm quando a teoria acabar') + incTxt(m,t);
   if(x.tipo==='revisao') return `Revisão ${x.etapa+1} · questões do TEC, depois resumo dos erros`;
   if(x.semTreino) return `Assunto muito cobrado estudado no pré-edital e ainda sem questões · caderno de questões do TEC` + incTxt(m,t);
   return `Assunto abaixo de ${S.config.limiar}% · caderno de questões do TEC` + incTxt(m,t);
@@ -4573,6 +4597,10 @@ function vConfig(){
     <div class="row"><div><label>Ritmo de leitura (min por página)</label><input type="number" step=".25" min=".5" value="${c.ritmoPag}" onchange="setCfg('ritmoPag',+this.value||2)"></div>
       <div><label>Bloco mínimo (min)</label><input type="number" step="5" min="15" value="${c.blocoMin}" onchange="setCfg('blocoMin',+this.value||30)"></div>
       <div><label>Bloco máximo (min)</label><input type="number" step="5" min="30" value="${c.blocoMax}" onchange="setCfg('blocoMax',+this.value||120)"></div></div>
+    <label for="cfg_fases">Tempo de cada assunto</label><select id="cfg_fases" onchange="setFasesAssunto(this.value)">
+      <option value="teoria" ${modoFases()==='teoria'?'selected':''}>Só teoria: todo o tempo do assunto vai para a teoria</option>
+      <option value="teoria+questoes" ${modoFases()!=='teoria'?'selected':''}>Teoria e depois questões: o assunto ganha um bloco de questões depois da teoria</option></select>
+    <p class="mut" style="margin:4px 0 0">Questões e revisões continuam vindo como metas próprias (reforço dos pontos fracos e revisões espaçadas).</p>
     <h3>Fase do concurso</h3>
     <label for="cfg_fase">Momento</label><select id="cfg_fase" onchange="setFase(this.value)">
       <option value="pre" ${(c.fase||'pre')==='pre'?'selected':''}>Pré-edital: estudo pela ordem das aulas</option>
