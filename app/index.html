@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="105">
+<meta name="versao" content="106">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -1500,7 +1500,8 @@ function vPainel(){
     <div class="kpi">${anel(sem.p||0,'var(--ok)',64,sem.q?pct(sem.p):'—')}<div><div class="mut">Acerto na semana</div><div class="big">${sem.q}</div><div class="mut">questões resolvidas</div></div></div>
     <div class="kpi">${anel(cob,'var(--gold)')}<div><div class="mut">Cobertura do edital</div><div class="big">${pct(cob)}</div><div class="mut">do conteúdo estudado</div></div></div></div>
     ${(alvoQ => alvoQ ? `<div class="kpi">${anel(Math.min(1, sem.q/alvoQ),'var(--ok)',64,sem.q>=alvoQ?'✓':Math.round(sem.q/alvoQ*100)+'%')}<div><div class="mut">Meta semanal de questões</div><div class="big">${sem.q}<span class="mut" style="font-size:15.5px"> / ${alvoQ}</span></div><div class="mut">${sem.q>=alvoQ?'meta batida!':'faltam '+(alvoQ-sem.q)} · <button class="lk" onclick="ir('plano')">alterar</button></div></div></div>` : '')(+S.config.metaQSemana||0)}
-    ${(ht => `<div class="kpi"><span style="font-size:30px;width:48px;text-align:center;flex:none">⏱️</span><div><div class="mut">Horas totais de estudo</div><div class="big">${hm(ht.meta)}</div><div class="mut">em metas concluídas${ht.tudo > ht.meta ? ` · ${hm(ht.tudo)} contando estudo avulso` : ''}</div></div></div>`)(horasTotais())}</div></div>`;
+    ${(ht => `<div class="kpi"><span style="font-size:30px;width:48px;text-align:center;flex:none">⏱️</span><div><div class="mut">Horas totais de estudo</div><div class="big">${hm(ht.meta)}</div><div class="mut">em metas concluídas${ht.tudo > ht.meta ? ` · ${hm(ht.tudo)} contando estudo avulso` : ''}</div></div></div>`)(horasTotais())}
+    ${(qt => `<div class="kpi"><span style="font-size:30px;width:48px;text-align:center;flex:none">✍️</span><div><div class="mut">Questões resolvidas</div><div class="big">${qt.q.toLocaleString('pt-BR')}</div><div class="mut">${qt.q ? `${pct(qt.p)} de acerto · hoje ${qt.hoje} · semana ${qt.semana}` : 'lance as questões ao concluir as metas'}</div></div></div>`)(questoesTotais())}</div></div>`;
   h += bannerMetaBatida() + cardPomodoro() + (!S.timer ? `<div class="card" style="margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>Pomodoro livre</b><div class="mut">Para estudar fora das metas. Ao terminar, o tempo de foco vai para o Registro avulso.</div></div><button class="b" onclick="iniciarLivre()">▶ Iniciar pomodoro</button></div>` : '');
   const pend = metas.filter(x=>!x.feita).slice(0,4);
   h += `<div class="g2"><div class="col"><div class="card"><h2>Próximas metas de hoje <button class="g" onclick="ir('hoje')">Ver todas</button></h2>
@@ -4549,6 +4550,10 @@ function alternarNoite(){ const tm = temaAtual(), escuro = tm==='escuro' || (tm=
    Dias de pausa e dias sem horas de estudo não quebram a sequência. Fica em S.config.ofensiva = {d:{dia:1}, rec}. */
 // estudo vindo de metas concluídas (as antigas sem marca são reconhecidas pelo tipo/anotação)
 const sessaoDeMeta = s => !s.avulso && (s.meta || ['conteudo','reforco','extra','fixa'].includes(s.tipo) || (s.tipo === 'revisao' && /^Revis[ãa]o etapa/.test(s.obs||'')));
+// contador de questões resolvidas (todas as lançadas: metas, reforço, revisões e lançamentos avulsos)
+function questoesTotais(){ const h = hoje(), seg = segunda(h); let q = 0, a = 0, qh = 0, qs = 0;
+  (S.sessoes||[]).forEach(s => { const n = +s.q||0; if(!n) return; q += n; a += +s.a||0; if(s.data === h) qh += n; if(s.data >= seg) qs += n; });
+  return {q, a, p: q ? a/q : null, hoje: qh, semana: qs}; }
 function horasTotais(){ let meta = 0, tudo = 0; (S.sessoes||[]).forEach(s => { const mn = +s.min||0; tudo += mn; if(sessaoDeMeta(s)) meta += mn; }); return {meta, tudo}; }
 function diaBatido(dia){
   const l = (S.metas[dia]||[]).filter(x => x.tipo !== 'extra' && !x.adiantada); if(!l.length) return false;
