@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="103">
+<meta name="versao" content="104">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -429,6 +429,9 @@ const DIAS3 = ['dom','seg','ter','qua','qui','sex','sáb'];
 const pct = p => p==null ? '—' : Math.round(p*100)+'%';
 const hm = min => { min=Math.round(min||0); const h=Math.floor(min/60), m=min%60; return h ? h+'h'+(m?String(m).padStart(2,'0'):'') : m+'min'; };
 const r5 = x => Math.round(x/5)*5;
+// tempos das metas sempre em múltiplos de 30 min (mais fácil de acompanhar): 1h25 → 1h30, 40 min → 30 min
+const r30 = x => Math.max(30, Math.round(x/30)*30);
+const piso30 = x => Math.floor((x + 2)/30)*30; // o que cabe nas horas que sobram no dia
 const lim = () => (+S.config.limiar||75)/100;
 const corP = p => p==null ? '' : p<.6 ? 'bad' : p<lim() ? 'warn' : 'ok';
 const curto = (s,n) => (s=String(s||'')).length>n ? s.slice(0,n-1)+'…' : s;
@@ -676,7 +679,7 @@ function setFasesAssunto(v){
 function blocosTopico(m,t,modo){
   const mx = +S.config.blocoMax||120, mn = +S.config.blocoMin||30;
   const {teoria, quest} = tempoTopico(m,t,modo);
-  const div = total => { const n = Math.max(1, Math.ceil(total / mx)); return {n, dur: Math.min(mx, Math.max(mn, r5(total / n)))}; };
+  const div = total => { const n = Math.max(1, Math.ceil(total / mx)); return {n, dur: Math.min(Math.max(30, Math.floor(mx/30)*30), Math.max(r30(mn), r30(total / n)))}; };
   const T = div(teoria), Q = div(quest), out = [];
   for(let i=0;i<T.n;i++){
     let de=null, ate=null;
@@ -689,7 +692,7 @@ function blocosTopico(m,t,modo){
 const nTeoria = (m,t) => blocosTopico(m,t).filter(b=>b.fase==='teoria').length;
 // Uma parte (bloco) do assunto pode ser estudada em mais de uma meta, quando não cabe inteira no dia.
 // t.parcial guarda os minutos já feitos da parte atual (a de índice t.feitos); a parte só conta como feita quando completa.
-const minBloco = (t, b, planejados) => (planejados||0) === 0 ? Math.max(5, r5(b.min - (+t.parcial||0))) : b.min;
+const minBloco = (t, b, planejados) => (planejados||0) === 0 ? r30(b.min - (+t.parcial||0)) : b.min;
 // Conserto (uma vez): antes da versão 98, uma meta que cobria só parte de uma etapa (ex.: 1h de uma teoria de 1h30)
 // contava a etapa inteira. Refaz o andamento desses assuntos pelas metas concluídas, devolvendo o tempo que faltou.
 function repararParciais(){
@@ -863,9 +866,9 @@ function montarMetas(dia, base){
   const revs = S.revisoes.filter(r => !r.feita && r.due<=dia && !ja.has(r.id)).sort((a,b)=>a.due<b.due?-1:1);
   for(const r of revs){
     const m = mat(r.materiaId), t = topico(m, r.topicoId); if(!t) continue;
-    const ix = indice(t.id).p; let min = ix!=null && ix<.6 ? 45 : 30;
+    let min = 30;
     if(revUsado + min > cap*.5 && revUsado > 0) break;
-    if(usado + min > cap){ min = r5(cap - usado); if(min < 15) break; }
+    if(usado + min > cap) break;
     metas.push({id:uid(), tipo:'revisao', revisaoId:r.id, materiaId:m.id, topicoId:t.id, min, etapa:r.etapa}); usado += min; revUsado += min;
   }
   const naMeta = new Set(metas.map(x=>x.topicoId));
@@ -894,17 +897,17 @@ function montarMetas(dia, base){
     const b = blocosTopico(m,t)[t.feitos]; if(b && b.fase==='questoes') prontas.push({m,t,b});
   }));
   for(const p of prontas.slice(0,2)){
-    let min = minBloco(p.t, p.b, 0); if(usado + min > cap){ min = r5(cap - usado); if(min < Math.min(+S.config.blocoMin||30, minBloco(p.t, p.b, 0))) break; }
+    let min = minBloco(p.t, p.b, 0); if(usado + min > cap){ min = piso30(cap - usado); if(min < 30) break; }
     metas.push({id:uid(), tipo:'conteudo', fase:'questoes', materiaId:p.m.id, topicoId:p.t.id, parte:p.b.parte, n:p.b.n, de:null, ate:null, min});
     plan[p.t.id] = 1; extra[p.m.id] = (extra[p.m.id]||0)+min; cont[p.m.id] = (cont[p.m.id]||0)+1; ultima = p.m.id; usado += min;
   }
-  while(usado + (+S.config.blocoMin||30) <= cap && guarda++ < 20){
+  while(usado + 30 <= cap && guarda++ < 20){
     const c = ciclo(extra, dia).filter(x => x.alvo>0 && proxBloco(x.m, plan)).sort((a,b)=>a.r-b.r || b.w-a.w);
     const e = c.find(x => x.m.id!==ultima && (cont[x.m.id]||0)<2) || c.find(x => (cont[x.m.id]||0)<2);
     if(!e) break;
     const b = proxBloco(e.m, plan);
     let min = minBloco(b.t, b, plan[b.t.id]);
-    if(usado + min > cap){ min = r5(cap - usado); if(min < Math.min(+S.config.blocoMin||30, minBloco(b.t, b, plan[b.t.id]))) break; }
+    if(usado + min > cap){ min = piso30(cap - usado); if(min < 30) break; }
     metas.push({id:uid(), tipo:'conteudo', fase:b.fase, materiaId:e.m.id, topicoId:b.t.id, parte:b.parte, n:b.n, de:b.de, ate:b.ate, min});
     plan[b.t.id] = (plan[b.t.id]||0)+1; extra[e.m.id] = (extra[e.m.id]||0)+min; cont[e.m.id] = (cont[e.m.id]||0)+1; ultima = e.m.id; usado += min;
   }
@@ -1272,7 +1275,7 @@ function liberarQuestoes(m, t){
   const metas = S.metas[hoje()] = S.metas[hoje()]||[];
   if(metas.some(x=>!x.feita && x.topicoId===t.id && x.fase==='questoes')) return null;
   const livre = capacidade(hoje()) - usadoHoje(); if(livre < (+S.config.blocoMin||30)) return null;
-  const nova = {id:uid(), tipo:'conteudo', fase:'questoes', materiaId:m.id, topicoId:t.id, parte:bl.parte, n:bl.n, de:null, ate:null, min:Math.min(bl.min, r5(livre))};
+  const nova = {id:uid(), tipo:'conteudo', fase:'questoes', materiaId:m.id, topicoId:t.id, parte:bl.parte, n:bl.n, de:null, ate:null, min:Math.min(bl.min, Math.max(30, piso30(livre)))};
   metas.push(nova); return nova;
 }
 async function terminouTeoria(id){
