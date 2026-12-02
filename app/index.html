@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="97">
+<meta name="versao" content="98">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -645,9 +645,19 @@ function blocosTopico(m,t){
   return out;
 }
 const nTeoria = (m,t) => blocosTopico(m,t).filter(b=>b.fase==='teoria').length;
+// Uma parte (bloco) do assunto pode ser estudada em mais de uma meta, quando não cabe inteira no dia.
+// t.parcial guarda os minutos já feitos da parte atual (a de índice t.feitos); a parte só conta como feita quando completa.
+const minBloco = (t, b, planejados) => (planejados||0) === 0 ? Math.max(5, r5(b.min - (+t.parcial||0))) : b.min;
+function avancarBloco(m, t, min){
+  const bl = blocosTopico(m,t), b = bl[t.feitos], antes = +t.parcial||0;
+  if(t.status==='nao') t.status = 'estudando';
+  if(b && antes + min < b.min - 4){ t.parcial = antes + min; return {completou:false, faltam: b.min - t.parcial, antes, b}; }
+  delete t.parcial; t.feitos++;
+  return {completou:true, antes, b};
+}
 const teoriaConcluida = (m,t) => t.feitos >= nTeoria(m,t);
 const tempoMateriaRestante = m => m.topicos.filter(t=>t.status!=='concluido')
-  .reduce((s,t)=>{const b=blocosTopico(m,t); return s + b.slice(Math.min(t.feitos,b.length)).reduce((a,x)=>a+x.min,0);},0);
+  .reduce((s,t)=>{const b=blocosTopico(m,t); return s + Math.max(0, b.slice(Math.min(t.feitos,b.length)).reduce((a,x)=>a+x.min,0) - (+t.parcial||0));},0);
 
 /* ============ Banco de desempenho por assunto ============ */
 function indice(topicoId){
@@ -820,7 +830,7 @@ function montarMetas(dia, base){
     const b = blocosTopico(m,t)[t.feitos]; if(b && b.fase==='questoes') prontas.push({m,t,b});
   }));
   for(const p of prontas.slice(0,2)){
-    let min = p.b.min; if(usado + min > cap){ min = r5(cap - usado); if(min < (+S.config.blocoMin||30)) break; }
+    let min = minBloco(p.t, p.b, 0); if(usado + min > cap){ min = r5(cap - usado); if(min < Math.min(+S.config.blocoMin||30, minBloco(p.t, p.b, 0))) break; }
     metas.push({id:uid(), tipo:'conteudo', fase:'questoes', materiaId:p.m.id, topicoId:p.t.id, parte:p.b.parte, n:p.b.n, de:null, ate:null, min});
     plan[p.t.id] = 1; extra[p.m.id] = (extra[p.m.id]||0)+min; cont[p.m.id] = (cont[p.m.id]||0)+1; ultima = p.m.id; usado += min;
   }
@@ -829,8 +839,8 @@ function montarMetas(dia, base){
     const e = c.find(x => x.m.id!==ultima && (cont[x.m.id]||0)<2) || c.find(x => (cont[x.m.id]||0)<2);
     if(!e) break;
     const b = proxBloco(e.m, plan);
-    let min = b.min;
-    if(usado + min > cap){ min = r5(cap - usado); if(min < (+S.config.blocoMin||30)) break; }
+    let min = minBloco(b.t, b, plan[b.t.id]);
+    if(usado + min > cap){ min = r5(cap - usado); if(min < Math.min(+S.config.blocoMin||30, minBloco(b.t, b, plan[b.t.id]))) break; }
     metas.push({id:uid(), tipo:'conteudo', fase:b.fase, materiaId:e.m.id, topicoId:b.t.id, parte:b.parte, n:b.n, de:b.de, ate:b.ate, min});
     plan[b.t.id] = (plan[b.t.id]||0)+1; extra[e.m.id] = (extra[e.m.id]||0)+min; cont[e.m.id] = (cont[e.m.id]||0)+1; ultima = e.m.id; usado += min;
   }
@@ -879,7 +889,7 @@ function projetarSemana(nDias){
       metas.filter(x=>!x.feita).forEach(x => {
         const m = mat(x.materiaId), t = topico(m, x.topicoId); if(!t) return;
         S.sessoes.push({id:uid(), ts:Date.now()+d, data:dia, materiaId:m.id, topicoId:t.id, tipo:x.tipo, min:x.min, q:0, a:0});
-        if(x.tipo==='conteudo'){ t.feitos++; if(t.status==='nao') t.status='estudando'; if(t.feitos>=blocosTopico(m,t).length){ t.status='concluido'; agendarPrimeira(m.id, t.id, dia); } }
+        if(x.tipo==='conteudo'){ const av = avancarBloco(m, t, x.min); if(av.completou && t.feitos>=blocosTopico(m,t).length){ t.status='concluido'; agendarPrimeira(m.id, t.id, dia); } }
         if(x.tipo==='revisao'){ const r = S.revisoes.find(y=>y.id===x.revisaoId); if(r && !r.feita){ r.feita = dia; agendarProxima(r, null, dia); } }
       });
     }
@@ -1202,11 +1212,14 @@ let extraConcluir = 0, extraQuando = 'hoje';
 function progressoAssunto(m, t, x){
   const bl = blocosTopico(m, t), tot = bl.reduce((a,b) => a + b.min, 0) || 1;
   const nf = t.status === 'concluido' ? bl.length : Math.min(t.feitos||0, bl.length);
-  const feito = bl.slice(0, nf).reduce((a,b) => a + b.min, 0);
+  const par = t.status === 'concluido' ? 0 : Math.min(+t.parcial||0, (bl[nf]||{}).min||0); // minutos já feitos da parte atual
+  const feito = bl.slice(0, nf).reduce((a,b) => a + b.min, 0) + par;
   let ate = feito, ultimo = false;
   if(x && x.tipo === 'conteudo' && !x.feita && t.status !== 'concluido'){
     const k = bl.findIndex(b => b.fase === (x.fase||'teoria') && b.parte === x.parte);
-    if(k >= 0){ ate = bl.slice(0, Math.max(k + 1, nf)).reduce((a,b) => a + b.min, 0); ultimo = k === bl.length - 1; }
+    if(k >= 0){ const ini = bl.slice(0, k).reduce((a,b) => a + b.min, 0) + (k === nf ? par : 0);
+      ate = Math.max(feito, Math.min(ini + (+x.min||0), bl.slice(0, k + 1).reduce((a,b) => a + b.min, 0)));
+      ultimo = k === bl.length - 1 && ate >= tot - 4; }
   }
   return {tot, feito, ate, pf: Math.round(feito / tot * 100), pa: Math.round(ate / tot * 100), ultimo};
 }
@@ -1237,8 +1250,9 @@ function concluirMeta(id){
   let aviso = '';
   if(meta.tipo==='conteudo'){
     const eraTeoria = !teoriaConcluida(m,t);
-    t.feitos++; if(t.status==='nao') t.status = 'estudando';
-    if(t.feitos >= blocosTopico(m,t).length){ t.status = 'concluido'; desfazer.revCriada = agendarPrimeira(m.id, t.id); aviso = `Assunto concluído: ${t.nome}. A primeira revisão foi agendada.`; }
+    const av = avancarBloco(m, t, +meta.min||min); desfazer.parcialAntes = av.antes; desfazer.contou = av.completou;
+    if(!av.completou) aviso = `Meta concluída! Ainda faltam ${hm(av.faltam)} para terminar ${av.b.fase==='questoes'?'as questões':'a teoria'}${av.b.n>1?' (parte '+av.b.parte+' de '+av.b.n+')':''} de “${t.nome}”: esse tempo entra na próxima meta deste assunto, antes de seguir para a próxima etapa.`;
+    else if(t.feitos >= blocosTopico(m,t).length){ t.status = 'concluido'; desfazer.revCriada = agendarPrimeira(m.id, t.id); aviso = `Assunto concluído: ${t.nome}. A primeira revisão foi agendada.`; }
     else if(eraTeoria && teoriaConcluida(m,t)){ const q2 = liberarQuestoes(m, t); desfazer.questoesAdd = q2 && q2.id; aviso = `Teoria de "${t.nome}" concluída! ` + (q2 ? 'A meta de questões entrou nas metas de hoje.' : 'As questões entram nas próximas metas (hoje não cabe mais nas horas líquidas).'); }
   }
   if(meta.tipo==='revisao'){
@@ -1267,7 +1281,10 @@ async function desfazerMeta(id){
   const d = meta.desfazer||{}, m = mat(meta.materiaId), t = topico(m, meta.topicoId);
   S.sessoes = S.sessoes.filter(s=>s.id!==d.sessaoId);
   if(d.revCriada) S.revisoes = S.revisoes.filter(r=>r.id!==d.revCriada);
-  if(meta.tipo==='conteudo' && t){ t.feitos = Math.max(0, t.feitos-1); t.status = d.statusAntes;
+  if(meta.tipo==='conteudo' && t){
+    if(d.contou === false){ t.parcial = d.parcialAntes || 0; if(!t.parcial) delete t.parcial; }       // só tinha somado minutos na parte
+    else { t.feitos = Math.max(0, t.feitos-1); if(d.parcialAntes) t.parcial = d.parcialAntes; else delete t.parcial; }
+    t.status = d.statusAntes;
     if(d.questoesAdd) S.metas[hoje()] = (S.metas[hoje()]||[]).filter(x => x.id!==d.questoesAdd || x.feita); }
   if(meta.tipo==='revisao'){ const r = S.revisoes.find(x=>x.id===meta.revisaoId); if(r){ r.feita = null; delete r.p; } }
   meta.feita = false; delete meta.q; delete meta.a; delete meta.minReal; delete meta.desfazer;
