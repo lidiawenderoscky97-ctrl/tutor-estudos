@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="104">
+<meta name="versao" content="105">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -900,7 +900,8 @@ const sigEdital = () => S.materias.map(m => m.id + ':' + m.topicos.length).sort(
 const metaValida = x => x.tipo === 'fixa' || (mat(x.materiaId) && topico(mat(x.materiaId), x.topicoId));
 function atualizarMetasAntigas(){
   const l = S.metas[hoje()]; if(!l) return;
-  const velha = l.some(x => !x.feita && !metaValida(x)) || (S.config.metasSig && S.config.metasSig !== sigEdital());
+  const velha = l.some(x => !x.feita && !metaValida(x)) || (S.config.metasSig && S.config.metasSig !== sigEdital())
+    || l.some(x => !x.feita && ['conteudo','revisao','reforco'].includes(x.tipo) && !x.atrasada && (+x.min||0) % 30 !== 0); // metas antigas com tempo quebrado (ex.: 1h25)
   if(velha || l.some(x=>x.tipo==='conteudo' && !x.feita && !x.fase)) gerarMetas(true);
 }
 function gerarMetas(manterFeitas){
