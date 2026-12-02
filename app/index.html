@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="100">
+<meta name="versao" content="101">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -1272,7 +1272,8 @@ function progressoAssunto(m, t, x){
       ate = Math.max(feito, Math.min(ini + (+x.min||0), bl.slice(0, k + 1).reduce((a,b) => a + b.min, 0)));
       ultimo = k === bl.length - 1 && ate >= tot - 4; }
   }
-  return {tot, feito, ate, pf: Math.round(feito / tot * 100), pa: Math.round(ate / tot * 100), ultimo};
+  const tT = bl.filter(b => b.fase === 'teoria').reduce((a,b) => a + b.min, 0), tQ = tot - tT, ref = Math.max(ate, feito);
+  return {tot, feito, ate, pf: Math.round(feito / tot * 100), pa: Math.round(ate / tot * 100), ultimo, tT, tQ, fT: Math.min(ref, tT), fQ: Math.max(0, ref - tT)};
 }
 // próximo dia de estudo da matéria (no ciclo A/B, o próximo dia do ciclo dela)
 function proxDiaMateria(materiaId){ for(let d = addDias(hoje(), 1), k = 0; k < 40; d = addDias(d, 1), k++) if(capacidade(d) > 0 && cabeNoDia({tipo:'conteudo', materiaId}, d)) return d; return addDias(hoje(), 1); }
@@ -1565,7 +1566,7 @@ function cardMeta(x,i,dia){
   let h = `<div class="meta ${x.fase==='questoes'?'questoes':x.tipo} ${x.feita?'feita':''} ${ativa?'ativa':''}"><div class="ck">${x.feita?'✓':i+1}</div>
     <div style="min-width:0"><div class="dia-m">Meta ${i+1} do dia ${br(dia||hoje()).slice(0,5)}${dia && dia < hoje() ? ' · atrasada' : ''}${x.feita?' · concluída ✓':''}</div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tipo ${x.fase==='questoes'?'questoes':x.tipo}">${rotuloMeta(x)}</span> <span class="pill">⏱ ${x.min} minutos de atividade</span> <span class="mut">${focos(x.min)}</span>${x.atrasada?` <span class="tag warn">atrasada de ${br(x.atrasada).slice(0,5)}</span>`:''}${x.adiantada?` <span class="tag rev">adiantada de ${br(x.adiantada).slice(0,5)}</span>`:''}</div>
       <div class="tit" style="margin-top:4px">${esc(m.nome)} › ${esc(t.nome)}</div>${(() => { const pg = progressoAssunto(m, t, x); const mais = pg.pa > pg.pf;
-        return `<div class="pbar" title="Andamento do assunto pelo tempo planejado"><div class="pbar-t"><span>Assunto: <b>${pg.pf}%</b>${mais ? ` → <b style="color:var(--acc)">${pg.pa}%</b> ao concluir esta meta` : t.status==='concluido' ? ' · concluído' : ''}</span><span>${hm(mais ? pg.ate : pg.feito)} de ${hm(pg.tot)}</span></div><div class="pbar-b"><i style="width:${pg.pf}%"></i>${mais ? `<em style="left:${pg.pf}%;width:${pg.pa - pg.pf}%"></em>` : ''}</div></div>`; })()}${temArtigos(t) ? descLeiHtml(t) : ''}
+        return `<div class="pbar" title="Andamento do assunto pelo tempo planejado"><div class="pbar-t"><span>Assunto: <b>${pg.pf}%</b>${mais ? ` → <b style="color:var(--acc)">${pg.pa}%</b> ao concluir esta meta` : t.status==='concluido' ? ' · concluído' : ''}</span><span title="Tempo do assunto: primeiro a teoria, depois as questões">Teoria ${hm(pg.fT)} de ${hm(pg.tT)}${pg.tQ ? ` · Questões ${hm(pg.fQ)} de ${hm(pg.tQ)}` : ''}</span></div><div class="pbar-b"><i style="width:${pg.pf}%"></i>${mais ? `<em style="left:${pg.pf}%;width:${pg.pa - pg.pf}%"></em>` : ''}</div></div>`; })()}${temArtigos(t) ? descLeiHtml(t) : ''}
       <div class="mut">${detalheMeta(x,m,t)}${ix.p!=null?` · <span class="tag ${cc}">${cl} ${pct(ix.p)}</span>`:''}</div>
       ${(t.aula||t.estLink||m.curso||S.config.concurso) && !(x.tipo==='conteudo' && x.fase==='questoes') ? `<div class="aula"><a href="${esc(linkEstrategia(m,t))}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit" title="${(m.estCurso||m.estUrl||t.estLink)?'Abrir no Estratégia':'Defina o link do curso na tela Edital'}"><b style="color:var(--acc)">Estratégia</b> · ${m.curso?esc(curto(m.curso,60)):'curso de '+esc(m.nome)+(S.config.concurso?' para '+esc(curto(S.config.concurso,50)):'')}${t.aula?' · <b>'+esc(t.aula)+'</b>':''} ↗</a></div>`:''}
       ${linkTec(m,t) && (x.fase==='questoes' || x.tipo==='revisao' || x.tipo==='reforco') ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${(linksTecTop(t).length ? linksTecTop(t) : [linkTec(m,t)]).map((lk,i,arr) => `<a class="aula" style="text-decoration:none" href="${esc(lk)}" target="_blank" rel="noopener"><b style="color:var(--ok)">${arr.length>1?'Caderno '+(i+1)+' no TEC':'Abrir caderno no TEC'}</b>${linksTecTop(t).length && arr.length===1?' · deste assunto':''} ↗</a>`).join('')}</div>` : ''}
