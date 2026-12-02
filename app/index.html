@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="101">
+<meta name="versao" content="102">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -1276,11 +1276,17 @@ function progressoAssunto(m, t, x){
   return {tot, feito, ate, pf: Math.round(feito / tot * 100), pa: Math.round(ate / tot * 100), ultimo, tT, tQ, fT: Math.min(ref, tT), fQ: Math.max(0, ref - tT)};
 }
 // próximo dia de estudo da matéria (no ciclo A/B, o próximo dia do ciclo dela)
-function proxDiaMateria(materiaId){ for(let d = addDias(hoje(), 1), k = 0; k < 40; d = addDias(d, 1), k++) if(capacidade(d) > 0 && cabeNoDia({tipo:'conteudo', materiaId}, d)) return d; return addDias(hoje(), 1); }
+function proxDiaMateria(materiaId){
+  try{ const pj = projetarSemana(21); for(const z of pj.slice(1)) if(z.metas.some(x => x.materiaId === materiaId && x.tipo === 'conteudo')) return z.dia; }catch(e){}
+  return proxDiaEstudoMateria(materiaId);
+}
+function proxDiaEstudoMateria(materiaId){ for(let d = addDias(hoje(), 1), k = 0; k < 40; d = addDias(d, 1), k++) if(capacidade(d) > 0 && cabeNoDia({tipo:'conteudo', materiaId}, d)) return d; return addDias(hoje(), 1); }
+function escolherModo(v){ document.querySelectorAll('[data-modo]').forEach(b => b.className = b.dataset.modo === v ? 'b' : 'g');
+  const e = document.getElementById('cx_extra'); if(e) e.style.display = v === 'extra' ? '' : 'none';
+  escolherExtra(v === 'extra' ? (extraConcluir || 15) : 0); }
 function escolherQuando(v){ extraQuando = v; document.querySelectorAll('[data-quando]').forEach(b => b.className = b.dataset.quando === v ? 'b' : 'g'); escolherExtra(extraConcluir); }
 // escolhe o tempo extra sem redesenhar a tela (mantém as questões e o tempo já digitados)
 function escolherExtra(v){ extraConcluir = v; document.querySelectorAll('[data-extra]').forEach(b => b.className = +b.dataset.extra === v ? 'b' : 'g');
-  const q = document.getElementById('cx_quando'); if(q) q.style.display = v ? '' : 'none';
   const sv = document.getElementById('cx_salvar'); if(sv) sv.textContent = 'Salvar' + (v ? ' e acrescentar ' + v + ' min ' + (extraQuando === 'prox' ? 'no próximo dia' : 'hoje') : ''); }
 function concluirMeta(id){
   const {dia: diaMeta, meta} = acharMeta(id); if(!meta) return avisar('Não encontrei esta meta. Recarregue a página e tente de novo.');
@@ -1599,10 +1605,15 @@ function cardMeta(x,i,dia){
       <div><label>Acertos</label><input id="ca" type="number" min="0" inputmode="numeric" onkeydown="if(event.key==='Enter')concluirMeta('${x.id}')"></div>`}
       <div><label>Tempo real (min)</label><input id="cm" type="number" min="0" value="${minT}"></div></div>
       ${(() => { const pg = progressoAssunto(m, t, x), pd = proxDiaMateria(m.id);
-        return `<div style="margin-top:10px">${pg.ultimo ? `<div class="alert info" style="margin:0 0 6px;padding:7px 10px">Com esta meta o assunto chega a <b>100%</b> do tempo planejado.</div><label style="color:var(--ink);font-weight:600">Vai querer mais tempo para concluir este assunto? Por quanto tempo?</label>` : `<label>Precisa de mais tempo neste assunto? Acrescente uma meta extra</label>`}
-        <div class="inl" style="margin:4px 0 0">${[0,15,30,45,60].map(v => `<button data-extra="${v}" class="${extraConcluir===v?'b':'g'}" onclick="escolherExtra(${v},'${x.id}')">${v?'+ '+v+' min':'Não precisa'}</button>`).join('')}</div>
-        <div id="cx_quando" style="${extraConcluir?'':'display:none'};margin-top:8px"><label>Quando fazer o tempo extra?</label>
-          <div class="inl" style="margin:4px 0 0"><button data-quando="hoje" class="${extraQuando!=='prox'?'b':'g'}" onclick="escolherQuando('hoje')">Hoje mesmo</button><button data-quando="prox" class="${extraQuando==='prox'?'b':'g'}" onclick="escolherQuando('prox')">No próximo dia ${abAtivo()?'do ciclo ('+DIAS3[parse(pd).getDay()]+' '+br(pd).slice(0,5)+' · Ciclo '+cicloDoDia(pd)+')':'de estudo ('+DIAS3[parse(pd).getDay()]+' '+br(pd).slice(0,5)+')'}</button></div></div></div>`; })()}
+        const quandoTxt = `${DIAS3[parse(pd).getDay()]} ${br(pd).slice(0,5)}${abAtivo() ? ' · Ciclo ' + cicloDoDia(pd) : ''}`;
+        return `<div style="margin-top:12px">${pg.ultimo ? `<div class="alert info" style="margin:0 0 8px;padding:7px 10px">Com esta meta o assunto chega a <b>100%</b> do tempo planejado.</div>` : ''}
+        <label style="color:var(--ink);font-weight:600">Como você quer concluir?</label>
+        <div class="inl" style="margin:4px 0 0"><button data-modo="fim" class="${extraConcluir?'g':'b'}" onclick="escolherModo('fim')">✔ Concluir de fato</button><button data-modo="extra" class="${extraConcluir?'b':'g'}" onclick="escolherModo('extra')">⏱ Concluir e acrescentar tempo extra</button></div>
+        <div id="cx_extra" style="${extraConcluir?'':'display:none'};margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px">
+          <label>Quanto tempo a mais neste assunto?</label>
+          <div class="inl" style="margin:4px 0 0">${[15,30,45,60].map(v => `<button data-extra="${v}" class="${extraConcluir===v?'b':'g'}" onclick="escolherExtra(${v},'${x.id}')">+ ${v} min</button>`).join('')}</div>
+          <label style="margin-top:8px">Quando?</label>
+          <div class="inl" style="margin:4px 0 0"><button data-quando="hoje" class="${extraQuando!=='prox'?'b':'g'}" onclick="escolherQuando('hoje')">Hoje mesmo</button><button data-quando="prox" class="${extraQuando==='prox'?'b':'g'}" onclick="escolherQuando('prox')">No próximo dia de ${esc(curto(m.nome, 30))} (${quandoTxt})</button></div></div></div>`; })()}
       <div class="inl"><button class="b" id="cx_salvar" onclick="concluirMeta('${x.id}')">Salvar${extraConcluir?' e acrescentar '+extraConcluir+' min '+(extraQuando==='prox'?'no próximo dia':'hoje'):''}</button><button class="g" onclick="caixaAberta=null;extraConcluir=0;render()">Cancelar</button></div>
       <p class="mut" style="margin:6px 0 0">${soTeoria ? 'As questões deste assunto entram nas metas quando toda a teoria estiver concluída.' : x.tipo==='revisao'?`Abaixo de ${S.config.limiar}% o assunto volta mais cedo; acima, o intervalo aumenta.`:'Seu acerto alimenta o índice do assunto e o ajuste do ciclo.'}${ativa?' Tempo preenchido pelo cronômetro.':''}</p></div>`;
   }
