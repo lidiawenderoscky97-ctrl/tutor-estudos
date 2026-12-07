@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="107">
+<meta name="versao" content="108">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -812,6 +812,10 @@ function rodizioAtivas(){
     avisoRod = `🎉 ${saiu.map(m => m.nome).join(', ')} ${saiu.length>1?'terminaram':'terminou'}! ${entrou.length ? `${entrou.length>1?'Entraram':'Entrou'} no rodízio: ${entrou.map(m => m.nome).join(', ')}.` : 'A fila do rodízio acabou: as matérias que faltam continuam até o fim.'} A matéria terminada continua com revisões e metas de manutenção.`;
   return at.map(mat).filter(Boolean);
 }
+// conteúdo novo (teoria/questões/tempo extra de conteúdo) de matéria que está na fila do rodízio não entra nas metas;
+// revisões, reforço e manutenção continuam, porque são de assuntos já estudados
+const ehConteudo = x => x.tipo === 'conteudo' || (x.tipo === 'extra' && (x.origem||'conteudo') === 'conteudo');
+function foraDoRodizio(){ if(!rodAtivo()) return () => false; const at = new Set(rodizioAtivas().map(m => m.id)); return x => ehConteudo(x) && !!x.materiaId && !at.has(x.materiaId); }
 // progresso de conteúdo da matéria (0 a 1)
 function progMateria(m){ const tot = m.topicos.reduce((s,t) => s + blocosTopico(m,t).reduce((a,b) => a + b.min, 0), 0); return tot ? 1 - tempoMateriaRestante(m)/tot : 1; }
 // último contato com cada matéria e assunto (estudo, revisão, questões...)
@@ -887,10 +891,10 @@ function capacidade(dia){ if(pausaDe(dia)) return 0; return horasDoDia(parse(dia
 const fixasDoDia = dia => pausaDe(dia) ? [] : (S.config.fixas||[]).filter(f => (f.dias||[]).includes(parse(dia).getDay()));
 const minFixasSemana = () => (S.config.fixas||[]).reduce((s,f) => s + (+f.min||0) * (f.dias||[]).length, 0);
 function montarMetas(dia, base){
-  const cap = capacidade(dia);
-  const metas = (base||[]).slice();
+  const cap = capacidade(dia), fora = foraDoRodizio();
+  const metas = (base||[]).filter(x => x.feita || !fora(x));
   // metas atrasadas replanejadas para este dia (ou para um dia que já passou sem ser aberto) entram primeiro
-  (S.config.filaAtr||[]).filter(q => q.dia <= dia && (dia === hoje() || q.dia === dia) && metaValida(q.meta) && !metas.some(y => y.origemId === q.meta.origemId))
+  (S.config.filaAtr||[]).filter(q => q.dia <= dia && (dia === hoje() || q.dia === dia) && metaValida(q.meta) && !fora(q.meta) && !metas.some(y => y.origemId === q.meta.origemId))
     .forEach(q => metas.unshift(Object.assign(JSON.parse(JSON.stringify(q.meta)), {id:uid()})));
   fixasDoDia(dia).forEach(f => { if(!metas.some(x => x.fixaId===f.id)) metas.unshift({id:uid(), tipo:'fixa', fixaId:f.id, nome:f.nome, min:+f.min||30, materiaId:f.materiaId||null, topicoId:null}); });
   let usado = metas.reduce((s,x)=>s+(x.min||0),0);
@@ -937,6 +941,7 @@ function montarMetas(dia, base){
   const prontas = [];
   S.materias.forEach(m => m.topicos.forEach(t => {
     if(t.status==='concluido' || !teoriaConcluida(m,t) || plan[t.id]) return;
+    if(fora({tipo:'conteudo', materiaId:m.id})) return; // matéria na fila do rodízio
     if(abAtivo() && ![cicloDoDia(dia), 'AB'].includes(grupoAB(m))) return; // ciclo A/B: questões da matéria entram no dia do ciclo dela
     const b = blocosTopico(m,t)[t.feitos]; if(b && b.fase==='questoes') prontas.push({m,t,b});
   }));
@@ -963,7 +968,8 @@ const metaValida = x => x.tipo === 'fixa' || (mat(x.materiaId) && topico(mat(x.m
 function atualizarMetasAntigas(){
   const l = S.metas[hoje()]; if(!l) return;
   const velha = l.some(x => !x.feita && !metaValida(x)) || (S.config.metasSig && S.config.metasSig !== sigEdital())
-    || l.some(x => !x.feita && ['conteudo','revisao','reforco'].includes(x.tipo) && !x.atrasada && (+x.min||0) % 30 !== 0); // metas antigas com tempo quebrado (ex.: 1h25)
+    || l.some(x => !x.feita && ['conteudo','revisao','reforco'].includes(x.tipo) && !x.atrasada && (+x.min||0) % 30 !== 0)
+    || (f => l.some(x => !x.feita && f(x)))(foraDoRodizio()); // tempo quebrado (ex.: 1h25) ou conteúdo de matéria que está na fila do rodízio
   if(velha || l.some(x=>x.tipo==='conteudo' && !x.feita && !x.fase)) gerarMetas(true);
 }
 function gerarMetas(manterFeitas){
@@ -1205,9 +1211,9 @@ function adicionarTempo(id, min){
 /* ---------- Metas atrasadas e adiantar amanhã ---------- */
 // Metas dos últimos 7 dias que ficaram sem concluir e ainda fazem sentido (assunto não concluído, revisão não feita...)
 function metasAtrasadas(){
-  const dia = hoje(), hojeM = S.metas[dia] || [], out = [], vistos = new Set();
+  const dia = hoje(), hojeM = S.metas[dia] || [], out = [], vistos = new Set(), fora = foraDoRodizio();
   Object.keys(S.metas).filter(k => k < dia && diff(k, dia) <= 7).sort().forEach(k => (S.metas[k]||[]).forEach(x => {
-    if(x.feita || x.tipo==='extra' || x.movida || x.descartada || x.manut) return;
+    if(x.feita || x.tipo==='extra' || x.movida || x.descartada || x.manut || fora(x)) return;
     const m = mat(x.materiaId), t = m && topico(m, x.topicoId); if(!t) return;
     if(x.tipo==='revisao'){ const r = S.revisoes.find(r => r.id===x.revisaoId); if(!r || r.feita || hojeM.some(y => y.revisaoId===r.id)) return; }
     if(x.tipo==='conteudo'){ if(t.status==='concluido') return; if(x.fase!=='questoes' && teoriaConcluida(m,t)) return;
@@ -1728,10 +1734,11 @@ function vSemana(){
   const nProj = dom0 >= hoje() ? diff(hoje(), dom0) + 1 : 0, proj = {};
   if(nProj) projetarSemana(nProj).forEach(d => proj[d.dia] = d.metas);
   const dias = [0,1,2,3,4,5,6].map(k => { const dia = addDias(seg0, k); return {dia, passado: dia < hoje(), metas: dia < hoje() ? (S.metas[dia]||[]) : (proj[dia]||[])}; });
+  const rodNow = rodAtivo() ? new Set(rodizioAtivas().map(m => m.id)) : null;
   const blMeta = (x, passado) => { const nf = passado && !x.feita ? ' naofeita' : '';
     if(x.tipo==='fixa') return `<div class="bl fixa ${x.feita?'feita':''}${nf}"><b>${esc(curto(x.nome,30))}</b><div class="mut">Atividade fixa · ${hm(x.minReal||x.min)}${nf?' · não feita':''}</div></div>`;
     const m=mat(x.materiaId),t=topico(m,x.topicoId); if(!m||!t) return '';
-    return `<div class="bl ${x.fase==='questoes'?'questoes':x.tipo} ${x.feita?'feita':''}${nf}"><b>${esc(curto(m.nome,24))}</b>${esc(curto(t.nome,48))}<div class="mut">${rotuloMeta(x)} · ${hm(x.feita&&x.minReal!=null?x.minReal:x.min)}${t.aula && x.fase!=='questoes'?' · '+esc(t.aula):''}${x.atrasada && !x.feita?` · <b style="color:var(--warn)">atrasada de ${br(x.atrasada).slice(0,5)}</b>`:''}${nf?' · não feita':''}</div></div>`; };
+    return `<div class="bl ${x.fase==='questoes'?'questoes':x.tipo} ${x.feita?'feita':''}${nf}"><b>${esc(curto(m.nome,24))}</b>${esc(curto(t.nome,48))}<div class="mut">${rotuloMeta(x)} · ${hm(x.feita&&x.minReal!=null?x.minReal:x.min)}${t.aula && x.fase!=='questoes'?' · '+esc(t.aula):''}${x.atrasada && !x.feita?` · <b style="color:var(--warn)">atrasada de ${br(x.atrasada).slice(0,5)}</b>`:''}${!passado && rodNow && ehConteudo(x) && !rodNow.has(x.materiaId) ? ' · <b style="color:var(--ok)">entra no rodízio</b>' : ''}${nf?' · não feita':''}</div></div>`; };
   const estudado = dia => S.sessoes.filter(x => x.data === dia).reduce((t,x) => t + (+x.min||0), 0);
   const titulo = semOff === 0 ? 'Esta semana' : semOff === -1 ? 'Semana passada' : semOff === 1 ? 'Próxima semana' : semOff < 0 ? `${-semOff} semanas atrás` : `Daqui a ${semOff} semanas`;
   const totSem = dias.reduce((t,d) => t + (d.passado || d.dia === hoje() ? estudado(d.dia) : 0), 0);
