@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="106">
+<meta name="versao" content="107">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -793,11 +793,63 @@ function montarCiclosAB(){
   let a = 0, b = 0; ord.slice(nAmbos).forEach(m => { const w = peso(m); if(a <= b){ g[m.id] = 'A'; a += w; } else { g[m.id] = 'B'; b += w; } });
   return g;
 }
+/* ---------- Rodízio de matérias ----------
+   S.config.rodizio = {ativo, n, ordem:'auto'|'manual', fixas:[ids], ativas:[ids], manut:dias}.
+   Só N matérias recebem conteúdo novo ao mesmo tempo. Quem está no rodízio fica até terminar (o grupo não muda à toa);
+   quando uma termina, entra a próxima da fila. As fixas (ex.: Português) ficam do começo ao fim.
+   A matéria terminada continua com as revisões espaçadas de cada assunto e ganha uma meta de manutenção
+   (questões) sempre que passar X dias sem contato, para não ser esquecida até a prova. */
+let avisoRod = '';
+function rodCfg(){ const c = S.config;
+  if(!c.rodizio && +c.materiasPorVez > 0) c.rodizio = {ativo:true, n:+c.materiasPorVez, ordem:'manual', fixas:[], ativas:[], manut:7}; // ciclo "N por vez" antigo
+  return c.rodizio || {}; }
+const rodAtivo = () => !!rodCfg().ativo;
+const materiaPendente = m => m.topicos.some(t => t.status !== 'concluido');
+const materiaTerminada = m => m.topicos.length > 0 && !materiaPendente(m);
+// prioridade de entrada (ordem automática): peso na prova × quanto a matéria cai × quanto você ainda precisa dela
+const prioRod = m => (+m.peso||1) * (m.estat && m.estat.disc != null ? 1 + m.estat.disc/20 : 1) * (6 - (+m.nivel||3));
+function filaRodizio(excluir){
+  const ex = new Set(excluir || rodCfg().ativas || []), l = S.materias.filter(m => materiaPendente(m) && !ex.has(m.id));
+  if(rodCfg().ordem === 'manual') return l;
+  return l.map((m,i) => ({m,i,p:prioRod(m)})).sort((a,b) => b.p - a.p || a.i - b.i).map(x => x.m);
+}
+const ehPortugues = m => /portugu|l[íi]ngua\s+portuguesa/i.test(m.nome);
+function rodizioAtivas(){
+  const pend = S.materias.filter(materiaPendente);
+  if(!rodAtivo()) return pend;
+  const r = rodCfg(), N = Math.max(1, +r.n||6), ok = new Set(pend.map(m => m.id)), antes = (r.ativas||[]).slice();
+  const fixas = (r.fixas||[]).filter(id => ok.has(id));
+  let at = antes.filter(id => ok.has(id));
+  fixas.forEach(id => { if(!at.includes(id)) at.unshift(id); });
+  if(at.length > N){ const sobra = Math.max(0, N - fixas.length); at = fixas.concat(at.filter(id => !fixas.includes(id)).slice(0, sobra)); } // limite reduzido: saem as últimas que entraram
+  const entrou = [];
+  for(const m of filaRodizio(at)){ if(at.length >= N) break; at.push(m.id); entrou.push(m); }
+  r.ativas = at;
+  const saiu = antes.filter(id => !ok.has(id) && mat(id) && materiaTerminada(mat(id))).map(mat);
+  if(!projetando && antes.length && saiu.length)
+    avisoRod = `🎉 ${saiu.map(m => m.nome).join(', ')} ${saiu.length>1?'terminaram':'terminou'}! ${entrou.length ? `${entrou.length>1?'Entraram':'Entrou'} no rodízio: ${entrou.map(m => m.nome).join(', ')}.` : 'A fila do rodízio acabou: as matérias que faltam continuam até o fim.'} A matéria terminada continua com revisões e metas de manutenção.`;
+  return at.map(mat).filter(Boolean);
+}
+// progresso de conteúdo da matéria (0 a 1)
+function progMateria(m){ const tot = m.topicos.reduce((s,t) => s + blocosTopico(m,t).reduce((a,b) => a + b.min, 0), 0); return tot ? 1 - tempoMateriaRestante(m)/tot : 1; }
+// último contato com cada matéria e assunto (estudo, revisão, questões...)
+function ultimosContatos(){ const um = {}, ut = {};
+  S.sessoes.forEach(s => { if(!s.data) return; if(s.materiaId && !(um[s.materiaId] >= s.data)) um[s.materiaId] = s.data; if(s.topicoId && !(ut[s.topicoId] >= s.data)) ut[s.topicoId] = s.data; });
+  S.materias.forEach(m => m.topicos.forEach(t => { if(t.estudadoFora){ if(!(um[m.id] >= t.estudadoFora)) um[m.id] = t.estudadoFora; if(!(ut[t.id] >= t.estudadoFora)) ut[t.id] = t.estudadoFora; } }));
+  return {um, ut}; }
+const manutDias = () => +rodCfg().manut || 7;
+// assunto da meta de manutenção: o que mais cai, há mais tempo sem contato e com acerto mais baixo
+function assuntoManut(m, ut, dia){
+  let best = null, bs = -1;
+  m.topicos.forEach(t => { const ix = indice(t.id), dias = ut[t.id] ? diff(ut[t.id], dia) : 120;
+    const sc = incRelativa(m,t) * (1 + Math.min(dias, 180)/30) * (ix.p == null ? 1.2 : ix.p < lim() ? 1.6 : 1);
+    if(sc > bs){ bs = sc; best = t; } });
+  return best;
+}
 function ciclo(extra, dia){
   extra = extra || {};
-  let ativos = S.materias.filter(m => m.topicos.some(t => t.status!=='concluido'));
+  let ativos = rodizioAtivas(); // rodízio: só as N matérias da vez; sem ele, todas as pendentes
   if(dia && abAtivo()){ const cd = cicloDoDia(dia), doDia = ativos.filter(m => grupoAB(m) === cd || grupoAB(m) === 'AB'); if(doDia.length) ativos = doDia; }
-  const porVez = +S.config.materiasPorVez||0; if(porVez > 0) ativos = ativos.slice(0, porVez); // ciclo com N matérias por vez, na ordem do Meu plano
   const relev = m => { if(!posEdital()) return +m.peso||1; const cd = S.materias.filter(x => x.estat && x.estat.disc != null);
     if(!(m.estat && m.estat.disc != null) || !cd.length) return +m.peso||1;
     const mp = S.materias.reduce((s,x)=>s+(+x.peso||1),0) / S.materias.length, md = cd.reduce((s,x)=>s+x.estat.disc,0) / cd.length;
@@ -870,6 +922,16 @@ function montarMetas(dia, base){
     if(revUsado + min > cap*.5 && revUsado > 0) break;
     if(usado + min > cap) break;
     metas.push({id:uid(), tipo:'revisao', revisaoId:r.id, materiaId:m.id, topicoId:t.id, min, etapa:r.etapa}); usado += min; revUsado += min;
+  }
+  if(rodAtivo()){
+    // manutenção: matéria terminada que passou X dias sem nenhum contato ganha 30 min de questões (até 2 por dia)
+    const {um, ut} = ultimosContatos(); metas.forEach(x => { if(x.materiaId) um[x.materiaId] = dia; });
+    const iv = manutDias(), velhas = S.materias.filter(m => materiaTerminada(m) && um[m.id] && diff(um[m.id], dia) >= iv)
+      .sort((a,b) => diff(um[b.id], dia)*(+b.peso||1) - diff(um[a.id], dia)*(+a.peso||1));
+    let nM = 0;
+    for(const m of velhas){ if(nM >= 2 || (revUsado + 30 > cap*.6 && revUsado > 0) || usado + 30 > cap) break;
+      const t = assuntoManut(m, ut, dia); if(!t) continue;
+      metas.push({id:uid(), tipo:'reforco', manut:true, semContato:diff(um[m.id], dia), materiaId:m.id, topicoId:t.id, min:30}); usado += 30; revUsado += 30; nM++; }
   }
   const naMeta = new Set(metas.map(x=>x.topicoId));
   const fracos = [];
@@ -1163,7 +1225,7 @@ function adicionarTempo(id, min){
 function metasAtrasadas(){
   const dia = hoje(), hojeM = S.metas[dia] || [], out = [], vistos = new Set();
   Object.keys(S.metas).filter(k => k < dia && diff(k, dia) <= 7).sort().forEach(k => (S.metas[k]||[]).forEach(x => {
-    if(x.feita || x.tipo==='extra' || x.movida || x.descartada) return;
+    if(x.feita || x.tipo==='extra' || x.movida || x.descartada || x.manut) return;
     const m = mat(x.materiaId), t = m && topico(m, x.topicoId); if(!t) return;
     if(x.tipo==='revisao'){ const r = S.revisoes.find(r => r.id===x.revisaoId); if(!r || r.feita || hojeM.some(y => y.revisaoId===r.id)) return; }
     if(x.tipo==='conteudo'){ if(t.status==='concluido') return; if(x.fase!=='questoes' && teoriaConcluida(m,t)) return;
@@ -1348,7 +1410,7 @@ function concluirMeta(id){
   if(meta.feita) return;
   if(Object.isFrozen(meta)){ const i = S.metas[diaMeta].indexOf(meta); S.metas[diaMeta] = S.metas[diaMeta].slice(); S.metas[diaMeta][i] = Object.assign({}, meta); return concluirMeta(id); }
   const s = {id:uid(), meta:true, ts:Date.now(), data:diaReg, materiaId:m.id, topicoId:t.id, tipo:(meta.tipo==='extra' && meta.origem!=='conteudo') ? meta.origem : meta.tipo, fonte:(meta.tipo==='conteudo' && meta.fase!=='questoes')?'Estratégia (PDF)':'TEC Concursos', min, q, a,
-             obs: meta.tipo==='extra' ? 'Tempo extra' : meta.tipo==='conteudo' ? `${meta.fase==='questoes'?'Questões':'Teoria'} ${meta.parte}/${meta.n}` : meta.tipo==='revisao' ? `Revisão etapa ${meta.etapa+1}` : 'Reforço'};
+             obs: meta.tipo==='extra' ? 'Tempo extra' : meta.tipo==='conteudo' ? `${meta.fase==='questoes'?'Questões':'Teoria'} ${meta.parte}/${meta.n}` : meta.tipo==='revisao' ? `Revisão etapa ${meta.etapa+1}` : meta.manut ? 'Manutenção da matéria' : 'Reforço'};
   S.sessoes.push(s);
   const desfazer = {sessaoId:s.id, statusAntes:t.status};
   let aviso = '';
@@ -1558,7 +1620,7 @@ function vHoje(){
       <div><span class="ic">⏱️</span><span><small>Estudo de hoje</small><b>${hm(estudado)}</b><small>tempo registrado</small></span></div></div>`
     + bannerMetaBatida() + cardPomodoro() + `<div class="prog"><div class="cab"><h2>Progresso diário</h2><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut">${hm(feitoMin)} de ${hm(plan)}</span><span class="pc">${Math.round(p*100)}%</span>
       <button class="g" onclick="confirmar('Refazer as metas pendentes de hoje? As concluídas ficam.').then(ok=>{if(ok){gerarMetas(true);render();}})">Refazer pendentes</button></span></div>
-      <div class="bar"><i style="width:${p*100}%"></i></div>${avisoHoje?`<div class="alert info" style="margin-top:12px">${esc(avisoHoje)}</div>`:''}`;
+      <div class="bar"><i style="width:${p*100}%"></i></div>${avisoHoje?`<div class="alert info" style="margin-top:12px">${esc(avisoHoje)}</div>`:''}${avisoRod?`<div class="alert info" style="margin-top:12px">${esc(avisoRod)} <button class="lk" onclick="avisoRod='';render()">ok</button></div>`:''}`;
   const atr = metasAtrasadas();
   // "Concluir" clicado numa meta de dia anterior que não está na lista de hoje (tela aberta desde ontem, cronômetro de ontem…)
   if(caixaAberta && !metas.some(x => x.id === caixaAberta) && !atr.some(a => a.meta.id === caixaAberta)){ const f = acharMeta(caixaAberta);
@@ -1584,12 +1646,13 @@ function vHoje(){
     <div class="card"><h2>Alertas do tutor</h2>${(al=>al.length?al.map(a=>`<div class="alert ${a.c}">${esc(a.t)}</div>`).join(''):'<div class="empty">Tudo em ordem.</div>')(alertas())}</div></div></div>`;
   return h;
 }
-const rotuloMeta = x => x.tipo==='conteudo' ? (x.fase==='questoes' ? 'Questões' : 'Teoria') : TIPOS[x.tipo];
+const rotuloMeta = x => x.manut ? 'Manutenção' : x.tipo==='conteudo' ? (x.fase==='questoes' ? 'Questões' : 'Teoria') : TIPOS[x.tipo];
 function detalheMeta(x,m,t){
   if(x.tipo==='extra') return `Tempo extra para continuar ${x.origem==='revisao'?'a revisão':x.origem==='reforco'?'o reforço':'o assunto'} · feche com questões do TEC`;
   if(x.tipo==='conteudo' && x.fase==='questoes') return `Questões ${x.parte} de ${x.n} · caderno do TEC só da banca ${S.config.banca?esc(S.config.banca)+' ':''}sobre o assunto, lendo os comentários dos erros`;
   if(x.tipo==='conteudo') return `Teoria ${x.parte} de ${x.n}` + (x.de ? ` · PDF págs. ${x.de}–${x.ate}` : '') + (modoFases()==='teoria' ? ' · leia a aula e faça seu resumo' : ' · leia a aula e faça seu resumo; as questões vêm quando a teoria acabar') + incTxt(m,t);
   if(x.tipo==='revisao') return `Revisão ${x.etapa+1} · questões do TEC, depois resumo dos erros`;
+  if(x.manut) return `Matéria já terminada${x.semContato ? `, ${x.semContato} dias sem contato` : ''} · caderno de questões do TEC com foco neste assunto (pode misturar outros da matéria), lendo os comentários dos erros`;
   if(x.semTreino) return `Assunto muito cobrado estudado no pré-edital e ainda sem questões · caderno de questões do TEC` + incTxt(m,t);
   return `Assunto abaixo de ${S.config.limiar}% · caderno de questões do TEC` + incTxt(m,t);
 }
@@ -4161,7 +4224,7 @@ function aplicarSim(){ if(!simData) return; S.config.horasDia = simData.horas.sl
 function moverMat(id, dir){
   const i = S.materias.findIndex(m=>m.id===id), j = i+dir; if(i<0 || j<0 || j>=S.materias.length) return;
   [S.materias[i], S.materias[j]] = [S.materias[j], S.materias[i]];
-  refazerPendentes(+S.config.materiasPorVez ? 'Ordem do ciclo alterada. As metas pendentes de hoje seguem a nova ordem.' : 'Ordem das matérias alterada.');
+  refazerPendentes(rodAtivo() ? 'Ordem da fila do rodízio alterada. As metas pendentes de hoje seguem a nova ordem.' : 'Ordem das matérias alterada.');
 }
 function setAB(on){
   const c = S.config.cicloAB = S.config.cicloAB || {};
@@ -4175,7 +4238,36 @@ function trocarCicloHoje(){ const c = S.config.cicloAB, atual = cicloDoDia(hoje(
   c.ref = c.modo === 'semana' ? addDias(segunda(hoje()), -7) : (() => { let d = addDias(hoje(), -1); while(!capacidade(d) && diff(d, hoje()) < 14) d = addDias(d, -1); return d; })();
   if(cicloDoDia(hoje()) === atual) c.ref = hoje();
   refazerPendentes(`Hoje agora é dia do Ciclo ${cicloDoDia(hoje())}.`); }
-function setPorVez(v){ S.config.materiasPorVez = +v||0; refazerPendentes(+v ? `Ciclo com ${v} matéria${v>1?'s':''} por vez. Quando uma acaba, a próxima da lista entra no lugar.` : 'Ciclo com todas as matérias ao mesmo tempo.'); }
+function setPorVez(v){ v = +v||0; if(v) setRod('n', v); else setRodAtivo(false); }
+function setRodAtivo(on){
+  const r = S.config.rodizio = Object.assign({n:6, ordem:'auto', fixas:[], ativas:[], manut:7}, rodCfg()); S.config.materiasPorVez = 0;
+  r.ativo = !!on;
+  if(on){ r.ativas = []; if(!(r.fixas||[]).length) r.fixas = S.materias.filter(m => materiaPendente(m) && ehPortugues(m)).slice(0,1).map(m => m.id);
+    const ms = rodizioAtivas();
+    return refazerPendentes(`Rodízio ligado: ${ms.length} matéria${ms.length>1?'s':''} por vez (${ms.map(m => curto(m.nome,30)).join(', ')}). Quando uma terminar, a próxima da fila entra no lugar, e a terminada fica em manutenção.`); }
+  refazerPendentes('Rodízio desligado: todas as matérias pendentes voltam a se revezar no ciclo.');
+}
+function setRod(k, v){ const r = S.config.rodizio = Object.assign({n:6, ordem:'auto', fixas:[], ativas:[], manut:7}, rodCfg()); S.config.materiasPorVez = 0;
+  if(k === 'n'){ r.n = Math.max(1, +v||6); r.ativo = true; }
+  if(k === 'ordem') r.ordem = v;
+  if(k === 'manut') r.manut = +v||7;
+  const msg = {n:`Rodízio com ${r.n} matéria${r.n>1?'s':''} por vez.`, ordem: v==='manual' ? 'A fila do rodízio agora segue a ordem que você montar com as setas.' : 'A fila do rodízio agora segue a prioridade: peso, cobrança e quanto você ainda precisa da matéria.', manut:`Matérias terminadas recebem uma meta de manutenção quando passam ${r.manut} dias sem contato.`}[k];
+  refazerPendentes(msg); }
+function rodFixa(id){ const r = rodCfg(); r.fixas = r.fixas || []; const i = r.fixas.indexOf(id);
+  if(i >= 0) r.fixas.splice(i,1); else { if(r.fixas.length >= (+r.n||6) - 1) return avisar('Deixe pelo menos uma vaga do rodízio sem matéria fixa.'); r.fixas.push(id); }
+  refazerPendentes(i >= 0 ? 'A matéria deixou de ser fixa: sai do rodízio quando terminar, como as outras.' : 'Matéria fixa: fica no rodízio do começo ao fim.'); }
+function rodEntrarAgora(id){ const r = rodCfg(), fixas = r.fixas || [];
+  // troca pela matéria do rodízio (não fixa) com menos andamento
+  const cand = (r.ativas||[]).filter(x => !fixas.includes(x) && mat(x)).sort((a,b) => progMateria(mat(a)) - progMateria(mat(b)));
+  if((r.ativas||[]).length >= (+r.n||6)){ if(!cand.length) return avisar('Todas as vagas estão com matérias fixas.'); const sai = cand[0]; r.ativas = r.ativas.filter(x => x !== sai); r.ativas.push(id);
+    refazerPendentes(`${mat(id).nome} entrou no rodízio no lugar de ${mat(sai).nome}, que volta para a fila sem perder o que já estudou.`); }
+  else { r.ativas.push(id); refazerPendentes(`${mat(id).nome} entrou no rodízio.`); } }
+function rodSair(id){ const r = rodCfg(); if((r.fixas||[]).includes(id)) return avisar('Desmarque a matéria como fixa antes.');
+  const prox = filaRodizio().filter(m => m.id !== id)[0]; if(!prox) return avisar('Não há outra matéria na fila para entrar no lugar.');
+  r.ativas = (r.ativas||[]).filter(x => x !== id).concat(prox.id);
+  // a que saiu vai para o fim da fila manual
+  if(r.ordem === 'manual'){ const i = S.materias.findIndex(m => m.id === id); const [m] = S.materias.splice(i,1); S.materias.push(m); }
+  refazerPendentes(`${mat(id).nome} saiu do rodízio por enquanto (o que já estudou fica guardado) e ${prox.nome} entrou no lugar.`); }
 function marcarEstudados(){
   const ids = [...document.querySelectorAll('input[data-est]:checked')].map(x=>x.dataset.est), rev = document.getElementById('me_rev').checked;
   if(!ids.length) return avisar('Marque pelo menos um assunto.');
@@ -4201,6 +4293,34 @@ function addFixa(){
 }
 async function delFixa(id){ if(!(await confirmar('Excluir esta atividade fixa?'))) return; S.config.fixas = S.config.fixas.filter(f=>f.id!==id);
   S.metas[hoje()] = (S.metas[hoje()]||[]).filter(x => x.feita || x.fixaId!==id); gerarMetas(true); save(); render(); }
+function cardRodizio(){
+  const r = rodCfg(), on = rodAtivo(), pend = S.materias.filter(materiaPendente), N = +r.n || 6;
+  let h = `<div class="card" id="cardRodizio"><h2>🔄 Rodízio de matérias</h2>
+    <p class="mut" style="margin-top:-4px">Estude poucas matérias por vez (6 é o mais usado, marcado com ★). Cada uma volta a cada 2 ou 3 dias, então você não perde o fio, e termina matérias com frequência. Quando uma termina, a próxima da fila entra no lugar. A terminada <b>não sai de cena</b>: cada assunto segue com as revisões espaçadas e, se a matéria ficar ${manutDias()} dias sem contato, entra uma meta de manutenção com questões.</p>
+    <div class="inl" style="margin:6px 0 10px"><button class="${on?'g':'b'}" onclick="setRodAtivo(false)">Todas ao mesmo tempo</button><button class="${on?'b':'g'}" onclick="setRodAtivo(true)">Rodízio</button></div>`;
+  if(!on) return h + (pend.length > 6 ? `<div class="alert info">Seu edital tem ${pend.length} matérias pendentes. Com o rodízio, cada uma volta mais vezes e você fecha matérias mais cedo.</div>` : '') + `</div>`;
+  const at = rodizioAtivas(), fila = filaRodizio(at.map(m => m.id)), term = S.materias.filter(materiaTerminada), fixas = r.fixas || [];
+  const {um} = ultimosContatos();
+  const nOpts = Array.from({length: Math.max(1, Math.min(12, S.materias.length))}, (_,i) => i+1);
+  h += `<div class="row"><div><label for="rod_n">Matérias por vez</label><select id="rod_n" onchange="setRod('n',this.value)">${nOpts.map(n => `<option value="${n}" ${N===n?'selected':''}>${n}${n===6?' ★':''}</option>`).join('')}</select></div>
+      <div><label for="rod_o">Ordem da fila</label><select id="rod_o" onchange="setRod('ordem',this.value)"><option value="auto" ${r.ordem!=='manual'?'selected':''}>Automática</option><option value="manual" ${r.ordem==='manual'?'selected':''}>Manual (setas)</option></select></div>
+      <div><label for="rod_m">Manutenção das terminadas</label><select id="rod_m" onchange="setRod('manut',this.value)">${[5,7,10,14].map(d => `<option value="${d}" ${manutDias()===d?'selected':''}>${d} dias sem contato</option>`).join('')}</select></div></div>
+    ${pend.length <= N ? `<div class="alert info">Faltam só ${pend.length} matéria${pend.length>1?'s':''}: todas já estão no rodízio.</div>` : ''}
+    ${S.config.dataProva && S.config.dataProva >= hoje() && diff(hoje(), S.config.dataProva) <= 45 && fila.length ? `<div class="alert warn">Faltam ${diff(hoje(), S.config.dataProva)} dias para a prova e ainda há ${fila.length} matéria${fila.length>1?'s':''} na fila. Nesta reta final, considere voltar para "Todas ao mesmo tempo" para que todas apareçam.</div>` : ''}
+    ${abAtivo() ? `<div class="alert info">O ciclo A/B continua valendo dentro do rodízio: em cada dia entram só as matérias do rodízio que são do ciclo do dia.</div>` : ''}
+    <h3>Estudando agora <span class="mut" style="font-weight:400">· ${at.length} de ${N}</span></h3>
+    ${at.map(m => { const p = progMateria(m), fx = fixas.includes(m.id);
+      return `<div class="item" style="padding:6px 0;align-items:center"><div style="min-width:0;flex:1"><b>${esc(curto(m.nome,46))}</b> ${fx?'<span class="tag rev">📌 fixa</span>':''}
+        <div class="bar" style="margin-top:5px;height:6px"><i style="width:${Math.round(p*100)}%"></i></div><div class="mut" style="font-size:13.5px">${Math.round(p*100)}% · faltam ${hm(tempoMateriaRestante(m))}</div></div>
+        <div class="inl" style="margin:0"><button class="lk" onclick="rodFixa('${m.id}')" title="A matéria fixa fica no rodízio do começo ao fim (bom para Português)">${fx?'desafixar':'📌 fixar'}</button>${!fx && fila.length ? `<button class="lk" onclick="rodSair('${m.id}')" title="Volta para a fila sem perder o que já estudou">tirar</button>` : ''}</div></div>`; }).join('') || '<div class="empty">Nenhuma matéria pendente.</div>'}
+    <h3>Fila <span class="mut" style="font-weight:400">· entram nesta ordem</span></h3>
+    ${fila.map((m,i) => `<div class="item" style="padding:6px 0"><div style="min-width:0"><span class="mut">${i+1}.</span> ${esc(curto(m.nome,46))}${progMateria(m) > 0 ? ` <span class="mut" style="font-size:13.5px">· ${Math.round(progMateria(m)*100)}% feito</span>` : ''}</div>
+      <div class="inl" style="margin:0">${r.ordem==='manual' ? `<button class="x" title="Subir" onclick="moverMat('${m.id}',-1)">↑</button><button class="x" title="Descer" onclick="moverMat('${m.id}',1)">↓</button>` : ''}<button class="lk" onclick="rodEntrarAgora('${m.id}')">entrar agora</button></div></div>`).join('') || '<div class="mut">Ninguém na fila: todas as matérias que faltam já estão no rodízio.</div>'}
+    ${term.length ? `<h3>Terminadas · em manutenção</h3>${term.map(m => { const u = um[m.id], dias = u ? diff(u, hoje()) : null, prox = u ? addDias(u, manutDias()) : null;
+      return `<div class="item" style="padding:6px 0"><div style="min-width:0">✅ ${esc(curto(m.nome,46))}<div class="mut" style="font-size:13.5px">${u ? `último contato ${dias===0?'hoje':dias===1?'ontem':'há '+dias+' dias'} · ${prox <= hoje() ? 'manutenção já nas metas' : 'manutenção a partir de '+br(prox).slice(0,5)+' se não houver revisão antes'}` : 'manutenção quando houver o primeiro contato registrado'}</div></div></div>`; }).join('')}` : ''}
+    <p class="mut" style="margin-bottom:0">${r.ordem==='manual' ? 'Coloque primeiro as matérias de maior peso e as que mais caem; as pequenas e de pouca cobrança vão para o fim.' : 'A fila põe primeiro as matérias de maior peso, as que mais caem e as que você domina menos. As pequenas e de pouca cobrança ficam para o fim.'} Perto da prova, quando todas precisarem aparecer, volte para "Todas ao mesmo tempo".</p></div>`;
+  return h;
+}
 function vPlano(){
   if(!S.materias.length) return vazio();
   const c = S.config, porDia = Array.isArray(c.horasDia);
@@ -4211,8 +4331,7 @@ function vPlano(){
     <div class="kpi"><div><div class="mut">Horas líquidas por semana</div><div class="big">${hm(minSemana())}</div><div class="mut">${porDia?'horários por dia':'dia útil + fim de semana'}</div></div></div>
     ${c.dataProva?`<div class="kpi"><div><div class="mut">Prova</div><div class="big">${br(c.dataProva)}</div><div class="mut">${fim && fim>c.dataProva?'<span class="tag bad">o plano passa da prova</span>':fim?'<span class="tag ok">o plano termina antes</span>':''}</div></div></div>`:''}</div>`;
   // tipo de ciclo (no topo, para ficar fácil de achar)
-  const pend = S.materias.filter(m => m.topicos.some(t=>t.status!=='concluido')), pv = +c.materiasPorVez||0;
-  const noCiclo = new Set((pv ? pend.slice(0,pv) : pend).map(m=>m.id));
+  const pend = S.materias.filter(materiaPendente);
   const ab = abCfg(), cdHoje = abAtivo() ? cicloDoDia(hoje()) : '';
   h += `<div class="card" id="cardCiclo" style="margin-bottom:16px;border:2px solid var(--gold)"><h2>🔁 Tipo de ciclo</h2>
     <p class="mut" style="margin-top:-4px">No <b>ciclo único</b>, todas as matérias se revezam no mesmo ciclo. No <b>ciclo A/B</b>, as matérias são divididas em dois grupos que se alternam (A, B, A, B…): cada dia você estuda menos matérias e avança mais em cada uma. Bom para editais grandes. Revisões, reforço e atividades fixas continuam todos os dias.</p>
@@ -4250,12 +4369,8 @@ function vPlano(){
     <label for="pz_mot">Motivo (opcional)</label><input id="pz_mot" placeholder="Ex.: viagem, plantão">
     <div class="inl"><button class="b" onclick="addPausa()">Pausar nesses dias</button></div>
     ${passadas.length?`<h3>Histórico de pausas</h3>${passadas.map(p=>`<div class="mut">${br(p.de)} a ${br(p.ate)}${p.motivo?' · '+esc(p.motivo):''}</div>`).join('')}`:''}</div>`;
-  // ciclo
-  h += `<div class="card"><h2>Ciclo de matérias</h2><p class="mut" style="margin-top:-4px">Quantas matérias entram nas metas ao mesmo tempo. Com um limite, o ciclo segue a ordem abaixo; quando uma matéria termina, a próxima entra no lugar.</p>
-    <label for="pv">Matérias por vez</label><select id="pv" onchange="setPorVez(this.value)"><option value="0" ${!pv?'selected':''}>Todas ao mesmo tempo (${pend.length})</option>${Array.from({length:Math.max(0,S.materias.length-1)},(_,i)=>i+1).map(n=>`<option value="${n}" ${pv===n?'selected':''}>${n} por vez</option>`).join('')}</select>
-    <div style="margin-top:10px">${S.materias.map((m,i)=>{ const fe = !m.topicos.some(t=>t.status!=='concluido');
-      return `<div class="item" style="padding:6px 0"><div style="min-width:0"><span class="mut">${i+1}.</span> ${esc(curto(m.nome,46))} ${fe?'<span class="tag ok">concluída</span>':noCiclo.has(m.id)?'<span class="tag">no ciclo</span>':'<span class="mut" style="font-size:13.5px">aguardando</span>'}</div>
-      <div class="inl" style="margin:0"><button class="x" title="Subir" onclick="moverMat('${m.id}',-1)" ${i?'':'disabled'}>↑</button><button class="x" title="Descer" onclick="moverMat('${m.id}',1)" ${i<S.materias.length-1?'':'disabled'}>↓</button></div></div>`; }).join('')}</div></div></div>`;
+  // rodízio de matérias
+  h += cardRodizio() + `</div>`;
   // atividades fixas e meta semanal de questões
   const DS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
   h += `<div class="grid" style="margin-top:16px"><div class="card"><h2>Atividades fixas</h2><p class="mut" style="margin-top:-4px">Atividades que se repetem e entram primeiro no dia, como Lei Seca 30 min por dia ou caderno de erros no domingo. Elas usam as suas horas líquidas, e o ciclo divide só o tempo que sobra.</p>
