@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="109">
+<meta name="versao" content="110">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -456,7 +456,9 @@ function migrar(){
   S = Object.assign(padrao(), S);
   S.config = Object.assign(padrao().config, S.config);
   // v103: o padrão passou a ser "assunto só de teoria"; quem já tinha andamento no modo antigo tem o andamento convertido
-  if(S.config.fasesAssunto === undefined){ if(S.materias && S.materias.length){ try{ if(!S.config.reparoParcial) repararParciais(); converterFases('teoria+questoes', 'teoria'); }catch(e){} S.config.metasSig = 'refazer'; } S.config.fasesAssunto = 'teoria'; }
+  if(S.config.fasesAssunto === undefined){ if(S.materias && S.materias.length){ try{ if(!S.config.reparoParcial) repararParciais(); converterFases('teoria+questoes', 'teoria'); }catch(e){} S.config.metasSig = 'refazer'; } S.config.fasesAssunto = 'completo'; S.config.fasesV2 = 1; }
+  // v110: o padrão passa a ser teoria com o tempo cheio + meta de questões separada; os blocos de teoria não mudam, só ganham as questões no fim
+  if(!S.config.fasesV2){ S.config.fasesV2 = 1; if(S.config.fasesAssunto === 'teoria'){ S.config.fasesAssunto = 'completo'; if(S.materias && S.materias.length) S.config.metasSig = 'refazer'; } }
   setTimeout(() => { try{ if(S && S.materias && S.materias.length && !S.config.reparoParcial){ repararParciais(); save(); if(typeof render === 'function') render(); } }catch(e){} }, 0);
   if(daV1){ S.config.blocoMin = 30; S.config.blocoMax = 120; }
   (S.materias||[]).forEach(m => { if(m.estat && (m.estat.itens||[]).some(Array.isArray)) m.estat.itens = anItens(m); });
@@ -648,13 +650,17 @@ function fatorFraco(t){
   const ix = indice(t.id); if(ix.q < 5 || ix.p == null || ix.p >= lim()) return 1;
   return Math.min(1.6, 1 + (lim() - ix.p) * 2);
 }
-// Tempo do assunto: 'teoria' (padrão) = todo o tempo do assunto é teoria; 'teoria+questoes' = depois da teoria vem um bloco de questões.
-const modoFases = modo => (modo || S.config.fasesAssunto || 'teoria');
+// Tempo do assunto:
+//  'completo' (padrão) = teoria com o tempo cheio + meta de questões separada depois dela (o assunto só termina com as duas);
+//  'teoria' = todo o tempo do assunto é teoria, sem meta de questões;
+//  'teoria+questoes' = o tempo do assunto é dividido: teoria e depois um bloco de questões.
+const modoFases = modo => (modo || S.config.fasesAssunto || 'completo');
 function tempoTopico(m,t,modo){
   const nv = F_NIVEL[m.nivel] || 1, fi = fatorIncid(m,t);
   const teoria = t.paginas > 0 ? t.paginas * (+S.config.ritmoPag||2) * nv : SEM_PAG[t.incid||2] * nv;
   const quest = teoria * .4 * fi;
   if(modoFases(modo) === 'teoria') return {teoria: teoria + quest, quest: 0, total: teoria + quest};
+  if(modoFases(modo) === 'completo') return {teoria: teoria + quest, quest, total: teoria + 2*quest};
   return {teoria, quest, total: teoria + quest};
 }
 // troca o jeito de dividir o assunto mantendo o tempo já estudado de cada um
@@ -672,7 +678,7 @@ function setFasesAssunto(v){
   const de = modoFases(); if(v === de) return;
   converterFases(de, v); S.config.fasesAssunto = v;
   if(S.materias.length) gerarMetas(true);
-  avisoCfg = v === 'teoria' ? 'Agora o tempo de cada assunto é todo de teoria. O que você já estudou foi mantido e as metas pendentes de hoje foram refeitas.' : 'Agora cada assunto tem a teoria e, depois dela, um bloco de questões. O que você já estudou foi mantido.';
+  avisoCfg = v === 'completo' ? 'Agora cada assunto tem a teoria com o tempo cheio e, depois dela, uma meta de questões separada. O assunto só termina quando as duas forem concluídas. O que você já estudou foi mantido.' : v === 'teoria' ? 'Agora o tempo de cada assunto é todo de teoria. O que você já estudou foi mantido e as metas pendentes de hoje foram refeitas.' : 'Agora cada assunto tem a teoria e, depois dela, um bloco de questões. O que você já estudou foi mantido.';
   save(); render();
 }
 // Cada assunto tem duas fases: primeiro os blocos de teoria; os blocos de questões só vêm depois de toda a teoria.
@@ -4754,8 +4760,9 @@ function vConfig(){
       <div><label>Bloco mínimo (min)</label><input type="number" step="5" min="15" value="${c.blocoMin}" onchange="setCfg('blocoMin',+this.value||30)"></div>
       <div><label>Bloco máximo (min)</label><input type="number" step="5" min="30" value="${c.blocoMax}" onchange="setCfg('blocoMax',+this.value||120)"></div></div>
     <label for="cfg_fases">Tempo de cada assunto</label><select id="cfg_fases" onchange="setFasesAssunto(this.value)">
-      <option value="teoria" ${modoFases()==='teoria'?'selected':''}>Só teoria: todo o tempo do assunto vai para a teoria</option>
-      <option value="teoria+questoes" ${modoFases()!=='teoria'?'selected':''}>Teoria e depois questões: o assunto ganha um bloco de questões depois da teoria</option></select>
+      <option value="completo" ${modoFases()==='completo'?'selected':''}>Teoria + meta de questões separada (recomendado): o assunto só termina com as duas</option>
+      <option value="teoria" ${modoFases()==='teoria'?'selected':''}>Só teoria: sem meta de questões depois da teoria</option>
+      <option value="teoria+questoes" ${modoFases()==='teoria+questoes'?'selected':''}>Dividir o tempo: parte teoria, parte questões</option></select>
     <p class="mut" style="margin:4px 0 0">Questões e revisões continuam vindo como metas próprias (reforço dos pontos fracos e revisões espaçadas).</p>
     <h3>Fase do concurso</h3>
     <label for="cfg_fase">Momento</label><select id="cfg_fase" onchange="setFase(this.value)">
