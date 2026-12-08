@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="111">
+<meta name="versao" content="112">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -3520,14 +3520,19 @@ function provIncAplicar(){
     m.topicos.forEach(t => { const x = L[t.id];
       if(x){ t.provaQ = x.q; t.provaN = Object.values(x.n).reduce((a,b)=>a+b,0); t.provaFontes = x.n; } else { t.provaQ = 0; t.provaN = 0; t.provaFontes = {}; }
       if(r.tot){ t.incid = r.niv[t.id]; nT++; } });
-    m.provaConf = r.tot ? provConf(r.nq) : 'sem dados'; m.provaN = r.nq; nM++; });
-  S.config.provaInc = {concurso: provInc.d.concurso || '', fontes: (provInc.d.fontes||[]).map(f => ({id:f.id, nome:f.nome})), em: hoje()};
+    const comp = new Set((provInc.d.fontes||[]).filter(f => f.complementar).map(f => f.id));
+    m.provaConf = r.tot ? provConf(r.nq) : 'sem dados'; m.provaN = r.nq;
+    // questões do próprio concurso (sem as fontes complementares, como outro tribunal): é o que vale para o peso da matéria
+    m.provaNConc = m.topicos.reduce((s,t) => s + Object.entries(L[t.id] ? L[t.id].n : {}).reduce((a,[id,n]) => a + (comp.has(id) ? 0 : n), 0), 0);
+    m.provaSoComp = r.nq > 0 && !m.provaNConc; nM++; });
+  S.config.provaInc = {concurso: provInc.d.concurso || '', fontes: (provInc.d.fontes||[]).map(f => ({id:f.id, nome:f.nome, complementar:!!f.complementar})), em: hoje()};
   provInc = null; gerarMetas(true); save(); render();
   avisar(`Incidência pelas provas anteriores aplicada em ${nT} assuntos de ${nM} matérias. O plano passa a dar mais tempo e prioridade ao que mais caiu, e as metas pendentes foram refeitas.`);
 }
 function provIncPesos(){
-  const tot = S.materias.reduce((s,m) => s + (+m.provaN||0), 0); if(!tot) return;
-  S.materias.forEach(m => { if(m.provaN == null) return; const p = m.provaN / tot * 100; m.peso = p >= 13 ? 5 : p >= 9 ? 4 : p >= 6 ? 3 : p >= 3 ? 2 : 1; });
+  const nC = m => m.provaNConc != null ? +m.provaNConc : +m.provaN||0;
+  const tot = S.materias.reduce((s,m) => s + nC(m), 0); if(!tot) return;
+  S.materias.forEach(m => { if(m.provaN == null) return; const p = nC(m) / tot * 100; m.peso = p >= 13 ? 5 : p >= 9 ? 4 : p >= 6 ? 3 : p >= 3 ? 2 : 1; });
   gerarMetas(true); save(); render(); avisar('Pesos das matérias ajustados pela quantidade de questões de cada uma nas provas anteriores.');
 }
 function provIncRemover(){
@@ -3542,13 +3547,13 @@ function cardProvInc(){
   if(cfg && !provInc){
     const ms = S.materias.filter(m => m.provaConf);
     h += `<div class="alert ok" style="margin:6px 0">Em uso: <b>${esc(cfg.concurso)}</b>, aplicado em ${br(cfg.em)}. Provas: ${cfg.fontes.map(f => esc(f.nome)).join('; ')}.</div>
-      <table class="tb" style="margin:6px 0"><tr><th>Matéria</th><th class="n">Questões</th><th>Confiança</th></tr>${ms.map(m => `<tr><td>${esc(curto(m.nome,44))}</td><td class="n">${m.provaN||0}</td><td>${m.provaConf==='sem dados'?'<span class="mut">não caiu nas provas</span>':m.provaConf}</td></tr>`).join('')}</table>
+      <table class="tb" style="margin:6px 0"><tr><th>Matéria</th><th class="n">Questões</th><th>Confiança</th></tr>${ms.map(m => `<tr><td>${esc(curto(m.nome,44))}</td><td class="n">${m.provaN||0}</td><td>${m.provaConf==='sem dados'?'<span class="mut">não caiu nas provas</span>':m.provaSoComp?`${m.provaConf} <span class="mut">· só provas complementares; peso 1 no ajuste</span>`:m.provaConf}</td></tr>`).join('')}</table>
       <div class="inl"><button class="g" onclick="provIncPesos()">Ajustar os pesos das matérias pelas provas</button><label class="g" style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;padding:9px 15px;border:1px solid var(--line);border-radius:11px">Trocar arquivo<input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"></label><button class="lk" style="color:var(--bad)" onclick="provIncRemover()">remover</button></div></div>`;
     return h;
   }
   if(!provInc) return h + `<div class="inl"><label class="b" style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">📂 Abrir arquivo de incidência (.json)<input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"></label></div></div>`;
   const d = provInc.d, L = provInc.lig;
-  h += `<div class="alert info" style="margin:6px 0"><b>${esc(d.concurso||'')}</b><br>${(d.fontes||[]).map(f => `${esc(f.nome)}: ${f.itens} questões${f.foraDoEdital ? ` (${f.foraDoEdital} de matérias que não estão no edital atual)` : ''}${f.peso < 1 ? ` · vale ${String(f.peso).replace('.',',')} por ser mais antiga` : ''}`).join('<br>')}</div>
+  h += `<div class="alert info" style="margin:6px 0"><b>${esc(d.concurso||'')}</b><br>${(d.fontes||[]).map(f => `${esc(f.nome)}: ${f.itens} questões${f.complementar ? ' · fonte complementar: ordena os assuntos, não conta no peso da matéria' : ''}${f.foraDoEdital ? ` (${f.foraDoEdital} de matérias que não estão no edital atual)` : ''}${f.peso < 1 ? ` · vale ${String(f.peso).replace('.',',')} por ser mais antiga` : ''}`).join('<br>')}</div>
     ${provInc.semLigar ? `<p class="mut">${provInc.semLigar} assunto(s) do arquivo não existem no seu edital e foram ignorados.</p>` : ''}`;
   S.materias.forEach(m => { const r = provIncNiveis(m); if(!r) return;
     const ids = (d.fontes||[]).map(f => f.id);
