@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="116">
+<meta name="versao" content="117">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -77,6 +77,38 @@ main{padding:18px 28px 60px;max-width:1180px}
 .col>.card+.card{margin-top:16px}
 .edsec{margin-top:18px !important}
 .edsec > h2:first-of-type{justify-content:flex-start}
+/* animação "como fazer" do Estratégia */
+.ea-ov{position:fixed;inset:0;z-index:9999;background:rgba(8,10,20,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+.ea-box{background:var(--card);color:var(--ink);border-radius:18px;width:min(860px,100%);max-height:96vh;overflow:auto;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.ea-stage{position:relative;width:100%;aspect-ratio:16/9;background:#f4f5f9;border-radius:12px;overflow:hidden;border:1px solid #d9dbe6;font:13px/1.3 system-ui,sans-serif;color:#1d1e2b;user-select:none}
+.ea-stage *{box-sizing:border-box}
+.ea-tabs{position:absolute;left:0;right:0;top:0;height:8%;background:#dfe1ea;display:flex;gap:4px;padding:4px 8px 0}
+.ea-tab{background:#eceef4;border-radius:8px 8px 0 0;padding:4px 12px;font-size:11px;white-space:nowrap}
+.ea-tab.on{background:#fff;font-weight:600}
+.ea-url{position:absolute;left:0;right:0;top:8%;height:8%;background:#fff;display:flex;align-items:center;padding:0 10px;border-bottom:1px solid #e3e5ee}
+.ea-url span{background:#f1f2f6;border-radius:20px;padding:3px 12px;font-size:11.5px;color:#444;width:70%}
+.ea-bar{position:absolute;left:0;right:0;top:16%;height:7%;background:#fff;border-bottom:1px solid #e3e5ee;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:11px;color:#555}
+.ea-bm{background:#eef0ff;border:1px solid #c9ccff;border-radius:6px;padding:2px 8px;color:#2b2a8c;font-weight:600;white-space:nowrap}
+.ea-page{position:absolute;left:0;right:0;top:23%;bottom:0;padding:3% 4%}
+.ea-btn{display:inline-block;background:#1f8a5a;color:#fff;border-radius:7px;padding:5px 10px;font-weight:600;font-size:12px;white-space:nowrap}
+.ea-btn.g{background:#fff;color:#1d1e2b;border:1px solid #ccd}
+.ea-card{background:#fff;border:1px solid #e1e3ec;border-radius:9px;padding:8px 10px;margin-bottom:6px}
+.ea-side{position:absolute;left:0;top:0;bottom:0;width:22%;background:#1a1446;color:#d8d6ff;padding:10px 8px;font-size:11.5px}
+.ea-side div{padding:5px 6px;border-radius:6px;margin-bottom:3px}
+.ea-main{position:absolute;left:24%;right:3%;top:5%;bottom:5%}
+.ea-pop{position:absolute;right:3%;top:26%;width:42%;background:#fff;border-radius:11px;box-shadow:0 10px 34px rgba(0,0,0,.3);padding:10px 12px;font-size:12px;opacity:0}
+.ea-pop b{font-size:13px}
+.ea-prog{height:7px;background:#e7e8f0;border-radius:6px;overflow:hidden;margin-top:6px}.ea-prog i{display:block;height:100%;width:0;background:#1f8a5a}
+.ea-cur{position:absolute;width:22px;height:22px;z-index:9;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.ea-cur::after{content:'';position:absolute;left:-10px;top:-10px;width:22px;height:22px;border-radius:50%;background:rgba(31,138,90,.45);transform:scale(0);opacity:0}
+.ea-cap{margin-top:12px;font-size:16px;line-height:1.45;min-height:72px}
+.ea-cap b{color:var(--acc)}
+.ea-dots{display:flex;gap:6px;justify-content:center;margin:8px 0}
+.ea-dots i{width:10px;height:10px;border-radius:50%;background:var(--line);cursor:pointer}.ea-dots i.on{background:var(--acc)}
+.ea-ctl{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.ea-hide{opacity:0}
+.ea-badge{position:absolute;background:#1d1e2b;color:#fff;border-radius:8px;padding:4px 10px;font-weight:700;font-size:13px;opacity:0}
+.ea-run .ea-a{animation-duration:var(--ea-d,8s);animation-fill-mode:both;animation-timing-function:ease-in-out}
 .anrow{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(70px,3fr) auto;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
 .anrow:last-child{border-bottom:0}.anrow .bar{margin:0}.anrow small{display:block;margin-top:2px}.anrow .v{text-align:right;white-space:nowrap}
 .ednum{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--acc);color:var(--accink);font-size:15px;font-weight:800;flex:none}
@@ -3096,10 +3128,89 @@ function cardEstMontar(){
     <p class="mut" style="margin:6px 0 0">Dois cursos com o mesmo nome de matéria são juntados numa só (sem repetir assuntos).</p>
     <div class="inl"><button class="b" onclick="estMontarAplicar()">Montar o edital (${nSel} curso${nSel===1?'':'s'})</button><button class="g" onclick="estMontar=null;render()">Cancelar</button></div></div>`;
 }
+/* ---------- Animação "como fazer" dos cursos do Estratégia ---------- */
+const EA_D = 8; // segundos por cena
+const EA_CUR = '<svg class="ea-cur ea-a" viewBox="0 0 24 24"><path d="M3 2l7 19 2.6-7.6L20 11z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+// cada cena: html da tela, keyframes do cursor (lista [tempo%, x%, y%, clique?]) e legenda
+function eaKf(nome, pts){
+  return `@keyframes ${nome}{${pts.map(([t,x,y]) => `${t}%{left:${x}%;top:${y}%}`).join('')}}` +
+    `@keyframes ${nome}-k{${pts.map(([t,,,c]) => c ? `${Math.max(0,t-1)}%{transform:scale(0);opacity:0}${t}%{transform:scale(.4);opacity:1}${t+4}%{transform:scale(1.6);opacity:0}` : '').join('')}}`;
+}
+function eaAp(nome, t){ return `@keyframes ${nome}{0%,${t}%{opacity:0;transform:translateY(4px)}${Math.min(100,t+4)}%,100%{opacity:1;transform:none}}`; }
+function eaSome(nome, t){ return `@keyframes ${nome}{0%,${t}%{opacity:1}${Math.min(100,t+3)}%,100%{opacity:0}}`; }
+const EA_CENAS = [
+  { cap:'<b>1. Coloque o botão na barra de favoritos.</b> No Estudo Guiado, em <i>Edital → Curso do Estratégia</i>, <b>arraste</b> o botão verde “Estudo Guiado ← Estratégia” com o mouse até a barra de favoritos. Não aparece a barra? Aperte <b>Ctrl+Shift+B</b>. Só precisa fazer isso uma vez.',
+    cur:[[0,62,85],[22,15,45,1],[30,15,45],[62,16,20],[72,16,20],[100,16,20]],
+    html:`<div class="ea-tabs"><div class="ea-tab on">Estudo Guiado</div><div class="ea-tab">Estratégia</div></div><div class="ea-url"><span>estudoguiado.pages.dev</span></div>
+      <div class="ea-bar">Favoritos: <span class="ea-bm ea-a" style="animation-name:ea1b">⭐ Estudo Guiado ← Estratégia</span></div>
+      <div class="ea-page"><div class="ea-card" style="width:78%"><b style="font-size:15px">3 · Curso do Estratégia</b><div style="margin:8px 0;color:#555">1. Coloque o botão na barra de favoritos. Arraste este botão:</div><span class="ea-btn">Estudo Guiado ← Estratégia</span></div></div>
+      <span class="ea-btn ea-a" style="position:absolute;animation-name:ea1d;opacity:.85">Estudo Guiado ← Estratégia</span>`,
+    css: eaAp('ea1b', 64) + `@keyframes ea1d{0%,24%{left:5.5%;top:42%;opacity:0}26%{opacity:.85;left:5.5%;top:42%}62%{left:9%;top:16.5%;opacity:.85}66%,100%{left:9%;top:16.5%;opacity:0}}` },
+  { cap:'<b>2. Abra o seu concurso no Estratégia.</b> Entre com a sua conta em <b>concursos.estrategia.com</b>, clique em <b>Minhas Matrículas</b> e depois no seu concurso (a página que lista os cursos/disciplinas).',
+    cur:[[0,60,80],[22,10,31,1],[30,10,31],[55,45,28,1],[100,45,28]],
+    html:`<div class="ea-tabs"><div class="ea-tab">Estudo Guiado</div><div class="ea-tab on">Estratégia</div></div><div class="ea-url"><span>concursos.estrategia.com</span></div>
+      <div class="ea-bar">Favoritos: <span class="ea-bm">⭐ Estudo Guiado ← Estratégia</span></div>
+      <div class="ea-page" style="padding:0"><div class="ea-side"><div>🏠 Início</div><div class="ea-a" style="animation-name:ea2s">📚 Minhas Matrículas</div><div>⚙️ Conta</div></div>
+        <div class="ea-main"><div class="ea-a" style="animation-name:ea2l"><b style="font-size:14px">Minhas Matrículas</b><div class="ea-card" style="margin-top:8px">🎯 <b>TJSP – Escrevente Técnico</b> · Pós-edital</div><div class="ea-card">🎯 TCE-RJ – Auditor de Controle Externo</div></div>
+          <div class="ea-a" style="position:absolute;inset:0;background:#f4f5f9;animation-name:ea2c"><b style="font-size:14px">TJSP – Escrevente Técnico</b><div style="color:#666;margin:4px 0 8px">Cursos deste concurso</div>${['Língua Portuguesa','Direito Penal','Direito Processual Civil','Informática'].map(x => `<div class="ea-card">📘 ${x}</div>`).join('')}</div></div></div>`,
+    css: `@keyframes ea2s{0%,21%{background:transparent}23%,100%{background:#3a2f8f;color:#fff}}` + eaAp('ea2l', 25) + eaAp('ea2c', 58) },
+  { cap:'<b>3. Clique no favorito</b> “Estudo Guiado ← Estratégia” com essa página aberta. Na janelinha, escolha <b>Pós-edital</b> (ou <b>Pré-edital</b>, se o edital ainda não saiu), marque o concurso e clique em <b>Ler as aulas</b>. Espere cerca de 1 minuto com a aba na frente.',
+    cur:[[0,50,70],[18,18,19,1],[26,18,19],[40,67,35,1],[52,57,39,1],[66,61,45,1],[100,61,45]],
+    html:`<div class="ea-tabs"><div class="ea-tab">Estudo Guiado</div><div class="ea-tab on">Estratégia</div></div><div class="ea-url"><span>concursos.estrategia.com/…/tjsp-escrevente</span></div>
+      <div class="ea-bar">Favoritos: <span class="ea-bm">⭐ Estudo Guiado ← Estratégia</span></div>
+      <div class="ea-page"><b style="font-size:14px">TJSP – Escrevente Técnico</b>${['Língua Portuguesa','Direito Penal','Direito Processual Civil'].map(x => `<div class="ea-card" style="width:50%">📘 ${x}</div>`).join('')}</div>
+      <div class="ea-pop ea-a" style="animation-name:ea3p"><b>Estudo Guiado ← Estratégia</b>
+        <div style="margin:8px 0 4px">○ Pré-edital &nbsp; <span class="ea-a" style="animation-name:ea3r">◉ Pós-edital</span></div>
+        <div style="margin:6px 0"><span class="ea-a" style="animation-name:ea3k">☑</span> TJSP – Escrevente Técnico</div>
+        <span class="ea-btn">Ler as aulas</span>
+        <div class="ea-a" style="animation-name:ea3t;margin-top:8px;color:#555">Lendo as aulas… (cerca de 1 minuto)<div class="ea-prog"><i class="ea-a" style="animation-name:ea3w"></i></div></div></div>`,
+    css: eaAp('ea3p', 20) + `@keyframes ea3r{0%,39%{font-weight:400}41%,100%{font-weight:800;color:#1f8a5a}}@keyframes ea3k{0%,51%{opacity:.25}53%,100%{opacity:1;color:#1f8a5a}}` + eaAp('ea3t', 67) + `@keyframes ea3w{0%,68%{width:0}100%{width:100%}}` },
+  { cap:'<b>4. Copie e cole no Estudo Guiado.</b> Quando terminar, clique em <b>Copiar</b> na janelinha e volte para a aba do Estudo Guiado.',
+    cur:[[0,70,80],[28,60,41,1],[40,60,41],[75,7,3,1],[100,7,3]],
+    html:`<div class="ea-tabs"><div class="ea-tab">Estudo Guiado</div><div class="ea-tab on">Estratégia</div></div><div class="ea-url"><span>concursos.estrategia.com/…/tjsp-escrevente</span></div>
+      <div class="ea-bar">Favoritos: <span class="ea-bm">⭐ Estudo Guiado ← Estratégia</span></div>
+      <div class="ea-page"><b style="font-size:14px">TJSP – Escrevente Técnico</b></div>
+      <div class="ea-pop" style="opacity:1"><b>Estudo Guiado ← Estratégia</b><div style="margin:8px 0;color:#1f8a5a;font-weight:700">Pronto! 11 cursos e 214 aulas lidos.</div>
+        <span class="ea-btn">Copiar</span> <span class="ea-a" style="animation-name:ea4c;color:#1f8a5a;font-weight:700">Copiado ✓</span></div>`,
+    css: eaAp('ea4c', 30) },
+  { cap:'<b>5. Cole e clique no botão certo.</b> Em <i>Curso do Estratégia</i>, clique na caixa e aperte <b>Ctrl+V</b>. Com o edital já montado, clique em <b>Ligar matérias e aulas</b>. Sem edital ainda (pré-edital), use <b>Montar o edital pelos cursos</b>. Confira a lista e confirme.',
+    cur:[[0,60,85],[20,30,40,1],[32,30,40],[60,15,56,1],[100,15,56]],
+    html:`<div class="ea-tabs"><div class="ea-tab on">Estudo Guiado</div><div class="ea-tab">Estratégia</div></div><div class="ea-url"><span>estudoguiado.pages.dev</span></div>
+      <div class="ea-bar">Favoritos: <span class="ea-bm">⭐ Estudo Guiado ← Estratégia</span></div>
+      <div class="ea-page"><div class="ea-card" style="width:80%"><b style="font-size:14px">3 · Curso do Estratégia</b><div style="color:#555;margin:6px 0 4px">Texto copiado do Estratégia</div>
+        <div style="border:1px solid #ccd;border-radius:7px;height:56px;padding:6px;font-family:monospace;font-size:10.5px;color:#333;background:#fafbff;overflow:hidden"><div class="ea-a" style="animation-name:ea5t">@estrategia TJSP – Escrevente · 11 cursos<br>Língua Portuguesa | aula 00 … 17<br>Direito Penal | aula 00 … 09</div></div>
+        <div style="margin-top:8px"><span class="ea-btn">Ligar matérias e aulas</span> <span class="ea-btn g">Montar o edital pelos cursos</span></div>
+        <div class="ea-a" style="animation-name:ea5o;margin-top:8px;background:#e6f6ee;color:#14694a;border-radius:7px;padding:6px 8px;font-weight:600">✓ 11 matérias ligadas aos cursos e às aulas</div></div></div>
+      <span class="ea-badge ea-a" style="left:52%;top:52%;animation-name:ea5v">Ctrl+V</span>`,
+    css: eaAp('ea5t', 34) + eaAp('ea5o', 64) + `@keyframes ea5v{0%,26%{opacity:0}29%,38%{opacity:1}42%,100%{opacity:0}}` }
+];
+let eaI = 0, eaTimer = null, eaPausa = false;
+function estAnimAbrir(){ eaI = 0; eaPausa = false; const ov = document.createElement('div'); ov.className = 'ea-ov'; ov.id = 'eaOv';
+  ov.onclick = e => { if(e.target === ov) estAnimFechar(); };
+  ov.innerHTML = `<div class="ea-box" role="dialog" aria-label="Como ligar os cursos do Estratégia"><div class="ea-ctl"><b style="font-size:18px">Como ligar os cursos do Estratégia</b><button class="g" onclick="estAnimFechar()">Fechar ✕</button></div>
+    <div id="eaStage" style="margin-top:10px"></div><div class="ea-cap" id="eaCap"></div><div class="ea-dots" id="eaDots"></div>
+    <div class="ea-ctl"><button class="g" onclick="estAnimIr(eaI-1)">◀ Anterior</button><button class="g" id="eaPau" onclick="estAnimPausa()">⏸ Pausar</button><button class="g" onclick="estAnimIr(eaI)">↻ Repetir passo</button><button class="b" onclick="estAnimIr(eaI+1)">Próximo ▶</button></div></div>`;
+  document.body.appendChild(ov); document.addEventListener('keydown', eaTecla); estAnimIr(0); }
+function eaTecla(e){ if(e.key === 'Escape') estAnimFechar(); else if(e.key === 'ArrowRight') estAnimIr(eaI+1); else if(e.key === 'ArrowLeft') estAnimIr(eaI-1); }
+function estAnimFechar(){ clearTimeout(eaTimer); document.removeEventListener('keydown', eaTecla); const o = document.getElementById('eaOv'); if(o) o.remove(); }
+function estAnimPausa(){ eaPausa = !eaPausa; const st = document.querySelector('#eaStage .ea-stage'); if(st) st.querySelectorAll('.ea-a').forEach(x => x.style.animationPlayState = eaPausa ? 'paused' : 'running');
+  const b = document.getElementById('eaPau'); if(b) b.textContent = eaPausa ? '▶ Continuar' : '⏸ Pausar'; clearTimeout(eaTimer); if(!eaPausa) eaTimer = setTimeout(() => estAnimIr(eaI+1, true), EA_D*1000); }
+function estAnimIr(i, auto){
+  clearTimeout(eaTimer); if(i < 0) i = 0;
+  if(i >= EA_CENAS.length){ if(auto){ eaI = EA_CENAS.length - 1; return; } i = EA_CENAS.length - 1; }
+  eaI = i; eaPausa = false; const b = document.getElementById('eaPau'); if(b) b.textContent = '⏸ Pausar';
+  const c = EA_CENAS[i], st = document.getElementById('eaStage'); if(!st) return;
+  st.innerHTML = `<style>${c.css}${eaKf('eac'+i, c.cur)}</style><div class="ea-stage ea-run" style="--ea-d:${EA_D}s">${c.html}${EA_CUR.replace('class="ea-cur ea-a"', `class="ea-cur ea-a" style="animation-name:eac${i}"`)}</div>`;
+  const cur = st.querySelector('.ea-cur'); if(cur){ const k = document.createElement('style'); k.textContent = `#eaStage .ea-cur::after{animation:eac${i}-k ${EA_D}s ease-out both}`; st.appendChild(k); }
+  document.getElementById('eaCap').innerHTML = `<span class="mut">Passo ${i+1} de ${EA_CENAS.length}</span><br>${c.cap}`;
+  document.getElementById('eaDots').innerHTML = EA_CENAS.map((_,k) => `<i class="${k===i?'on':''}" onclick="estAnimIr(${k})" title="Passo ${k+1}"></i>`).join('');
+  eaTimer = setTimeout(() => estAnimIr(i+1, true), (EA_D + 2.5)*1000);
+}
 function cardEstrategia(){
   const semCurso = S.materias.filter(m => !m.estCurso && !m.estUrl).length;
   let h = `<div class="card" style="margin-top:16px"><h2>Curso do Estratégia</h2>
     <p class="mut">Liga cada matéria ao seu curso no Estratégia e cada assunto à aula que trata dele, para qualquer concurso. Os links das metas abrem a aula certa e o estudo segue a ordem do curso. ${!S.materias.length ? '<b>Sem edital ainda? Dá para montar o edital pelos próprios cursos.</b>' : semCurso ? `<b>${semCurso} matéria(s) ainda sem curso.</b>` : 'Todas as matérias já têm curso.'}</p>
+    <div class="inl" style="margin:4px 0 8px"><button class="b" onclick="estAnimAbrir()">▶ Ver como fazer (animação)</button><span class="mut">Mostra cada passo na tela, em cerca de 40 segundos.</span></div>
     <div class="alert info" style="margin:8px 0 10px"><b style="font-size:15.5px">Como fazer (uma vez por concurso, no computador)</b>
       <ol style="padding-left:20px;margin:8px 0 0;line-height:1.6">
       <li><b>Coloque o botão na barra de favoritos.</b> Arraste este botão com o mouse até a barra de favoritos do navegador: <a class="b" style="text-decoration:none;padding:5px 12px;border-radius:9px;background:var(--acc);color:var(--accink);font-weight:600;white-space:nowrap" href="${esc(linkColetor())}" onclick="event.preventDefault();avisar('Não clique: arraste o botão até a barra de favoritos e clique nele lá no site do Estratégia.')">Estudo Guiado ← Estratégia</a>
@@ -3526,6 +3637,56 @@ function provIncRemover(){
   S.materias.forEach(m => { delete m.provaConf; delete m.provaN; m.topicos.forEach(t => { delete t.provaQ; delete t.provaN; delete t.provaFontes; }); });
   delete S.config.provaInc; gerarMetas(true); save(); render(); avisar('Incidência pelas provas anteriores removida. A incidência de cada assunto ficou como está; ajuste à mão se quiser.');
 }
+// prompt pronto para a IA montar o arquivo de incidência com os assuntos (e ids) do edital do aluno
+function provIncPrompt(){
+  const c = S.config, lista = S.materias.map(m => m.topicos.map(t => `${t.id} | ${m.nome.trim()} | ${t.nome.trim()}`).join('\n')).join('\n');
+  return `Você vai montar um arquivo de INCIDÊNCIA DE ASSUNTOS para o app de estudos "Estudo Guiado".
+
+CONCURSO: ${c.concurso || '(escreva aqui o concurso e o cargo)'}
+BANCA: ${c.banca || '(escreva aqui a banca)'}
+
+O QUE FAZER
+1. Use as provas anteriores DESTE concurso e cargo (de preferência as 2 ou 3 mais recentes). Se eu anexei os PDFs das provas nesta conversa, use só eles. Se você não tem acesso à internet e eu não anexei as provas, me peça os PDFs antes de continuar. NUNCA invente questões nem números.
+2. Leia a prova inteira e classifique CADA questão em UM assunto da lista do final (use o id do assunto). Questão de assunto que não está na lista conta em "foraDoEdital" daquela prova.
+3. Responda SOMENTE com um JSON válido, sem nenhum texto antes ou depois, neste formato:
+
+{"tipo":"estudo-guiado-incidencia","versao":1,"concurso":"${(c.concurso||'').replace(/"/g,"'")}","criado":"${hoje()}",
+ "fontes":[{"id":"prova2025","nome":"Órgão 2025 · Banca · Cargo","itens":70,"peso":1,"foraDoEdital":0}],
+ "itens":[{"materia":"Nome da matéria","assunto":"Nome do assunto","id":"id do assunto","q":3,"n":{"prova2025":3}}]}
+
+REGRAS DO JSON
+- "fontes": uma entrada por prova. "itens" = total de questões daquela prova. "peso" = 1 para a prova mais recente, 0.8 para a anterior e 0.6 para as mais antigas.
+- "itens": TODOS os assuntos da lista abaixo, na mesma ordem, com "id", "materia" e "assunto" copiados exatamente da lista.
+- "n": quantas questões daquele assunto caíram em cada prova (use o "id" da fonte). Se não caiu nenhuma, use {}.
+- "q": soma de (questões em cada prova × peso da prova), com até 2 casas decimais. Se não caiu, 0.
+
+LISTA DE ASSUNTOS (id | matéria | assunto)
+${lista}`;
+}
+async function provIncCopiarPrompt(){
+  const txt = provIncPrompt();
+  try{ await navigator.clipboard.writeText(txt); avisar('Prompt copiado. Cole na IA que você usa e anexe os PDFs das provas anteriores.'); }
+  catch(e){ const ta = document.getElementById('piPrompt'); if(ta){ ta.style.display = 'block'; ta.value = txt; ta.select(); document.execCommand('copy'); avisar('Prompt copiado.'); } }
+}
+function provIncColar(){
+  let t = ((document.getElementById('piResp')||{}).value || '').replace(/```(json)?/gi, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if(a < 0 || b <= a) return avisar('Não encontrei o arquivo na resposta. Cole a resposta inteira da IA (o texto que começa com { e termina com }).');
+  provIncLer(t.slice(a, b + 1));
+}
+function provIncBlocoIA(){
+  return `<details class="mat" style="margin-top:12px"${S.config.provaInc ? '' : ' open'}><summary><b style="flex:1">🤖 Fazer o arquivo com uma IA (ChatGPT, Claude, Gemini…)</b></summary><div class="body">
+    <ol style="margin:4px 0 10px;padding-left:20px;line-height:1.6">
+      <li><b>Copie o prompt.</b> Ele já vai com o seu concurso e com a lista de todos os assuntos do seu edital.</li>
+      <li><b>Cole na IA</b> e <b>anexe os PDFs</b> das provas anteriores do seu concurso (as 2 ou 3 mais recentes). Os PDFs ficam no site da banca ou em sites como PCI Concursos.</li>
+      <li><b>Cole aqui a resposta da IA</b> e clique em <b>Ler resposta</b>. Confira a prévia e aplique.</li></ol>
+    <div class="inl" style="margin-top:0"><button class="b" onclick="provIncCopiarPrompt()">📋 Copiar prompt para a IA</button><span class="mut">${S.materias.reduce((s,m)=>s+m.topicos.length,0)} assuntos do seu edital vão junto.</span></div>
+    <textarea id="piPrompt" style="display:none;min-height:120px;margin-top:8px" readonly></textarea>
+    <label for="piResp" style="margin-top:12px">Resposta da IA</label>
+    <textarea id="piResp" style="min-height:110px" placeholder='Cole aqui a resposta inteira da IA (começa com {"tipo":"estudo-guiado-incidencia"…)'></textarea>
+    <div class="inl"><button class="b" onclick="provIncColar()">Ler resposta</button><span class="mut">A IA pode errar: confira na prévia se as questões estão nos assuntos certos antes de aplicar.</span></div>
+  </div></details>`;
+}
 function cardProvInc(){
   if(!S.materias.length) return '';
   const cfg = S.config.provaInc, fontesNome = id => ((provInc ? provInc.d.fontes : cfg && cfg.fontes) || []).find(f => f.id === id);
@@ -3535,10 +3696,10 @@ function cardProvInc(){
     const ms = S.materias.filter(m => m.provaConf);
     h += `<div class="alert ok" style="margin:6px 0">Em uso: <b>${esc(cfg.concurso)}</b>, aplicado em ${br(cfg.em)}. Provas: ${cfg.fontes.map(f => esc(f.nome)).join('; ')}.</div>
       <table class="tb" style="margin:6px 0"><tr><th>Matéria</th><th class="n">Questões</th><th>Confiança</th></tr>${ms.map(m => `<tr><td>${esc(curto(m.nome,44))}</td><td class="n">${m.provaN||0}</td><td>${m.provaConf==='sem dados'?'<span class="mut">não caiu nas provas</span>':m.provaSoComp?`${m.provaConf} <span class="mut">· só provas complementares; peso 1 no ajuste</span>`:m.provaConf}</td></tr>`).join('')}</table>
-      <div class="inl"><button class="g" onclick="provIncPesos()">Ajustar os pesos das matérias pelas provas</button><button class="g" onclick="this.nextElementSibling.click()">Trocar arquivo</button><input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"><button class="lk" style="color:var(--bad)" onclick="provIncRemover()">remover</button></div></div>`;
+      <div class="inl"><button class="g" onclick="provIncPesos()">Ajustar os pesos das matérias pelas provas</button><button class="g" onclick="this.nextElementSibling.click()">Trocar arquivo</button><input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"><button class="lk" style="color:var(--bad)" onclick="provIncRemover()">remover</button></div>${provIncBlocoIA()}</div>`;
     return h;
   }
-  if(!provInc) return h + `<div class="inl"><button class="b" onclick="this.nextElementSibling.click()">📂 Abrir arquivo de incidência (.json)</button><input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"></div></div>`;
+  if(!provInc) return h + `<div class="inl"><button class="b" onclick="this.nextElementSibling.click()">📂 Abrir arquivo de incidência (.json)</button><input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"><span class="mut">Recebeu o arquivo pronto? Abra aqui. Não tem? Faça com uma IA:</span></div>${provIncBlocoIA()}</div>`;
   const d = provInc.d, L = provInc.lig;
   h += `<div class="alert info" style="margin:6px 0"><b>${esc(d.concurso||'')}</b><br>${(d.fontes||[]).map(f => `${esc(f.nome)}: ${f.itens} questões${f.complementar ? ' · fonte complementar: ordena os assuntos, não conta no peso da matéria' : ''}${f.foraDoEdital ? ` (${f.foraDoEdital} de matérias que não estão no edital atual)` : ''}${f.peso < 1 ? ` · vale ${String(f.peso).replace('.',',')} por ser mais antiga` : ''}`).join('<br>')}</div>
     ${provInc.semLigar ? `<p class="mut">${provInc.semLigar} assunto(s) do arquivo não existem no seu edital e foram ignorados.</p>` : ''}`;
