@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="113">
+<meta name="versao" content="114">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -93,6 +93,10 @@ main{padding:18px 28px 60px;max-width:1180px}
 @media (max-width:1000px){.g2,.g3{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
 .col>.card+.card{margin-top:16px}
+.edsec{margin-top:18px !important;border:1.5px solid color-mix(in srgb, var(--acc) 38%, var(--line));border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,.14);position:relative;overflow:hidden;padding-left:24px}
+.edsec::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--acc)}
+.edsec > h2:first-of-type{font-size:21px !important;font-weight:800;color:var(--ink);justify-content:flex-start;padding-bottom:11px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.ednum{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--acc);color:var(--accink);font-size:15px;font-weight:800;flex:none}
 .card h2{font-size:15px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .card h3{font-size:14px;margin:14px 0 6px}
 .mut{color:var(--mut);font-size:13px}
@@ -3105,7 +3109,7 @@ function cardEstMontar(){
 }
 function cardEstrategia(){
   const semCurso = S.materias.filter(m => !m.estCurso && !m.estUrl).length;
-  let h = `<div class="card" style="margin-top:16px"><h2>Cursos do Estratégia</h2>
+  let h = `<div class="card" style="margin-top:16px"><h2>Curso do Estratégia</h2>
     <p class="mut">Liga cada matéria ao seu curso no Estratégia e cada assunto à aula que trata dele, para qualquer concurso. Os links das metas abrem a aula certa e o estudo segue a ordem do curso. ${!S.materias.length ? '<b>Sem edital ainda? Dá para montar o edital pelos próprios cursos.</b>' : semCurso ? `<b>${semCurso} matéria(s) ainda sem curso.</b>` : 'Todas as matérias já têm curso.'}</p>
     <div class="alert info" style="margin:8px 0 10px"><b style="font-size:15.5px">Como fazer (uma vez por concurso, no computador)</b>
       <ol style="padding-left:20px;margin:8px 0 0;line-height:1.6">
@@ -3141,7 +3145,7 @@ async function copiarColetor(){ try{ await navigator.clipboard.writeText(linkCol
    Os cursos do Estratégia trazem, no PDF das aulas, a "Análise estatística": o percentual de cobrança de cada
    assunto (ou de cada disciplina) nas provas da banca. A pessoa cola essa tabela; o tutor guarda na matéria
    (m.estat), liga cada linha ao assunto do edital (t.estatP) e mostra a relevância de cada disciplina. */
-let edAba = 'vert', anEstado = {mid:'', txt:'', lidos:null};
+let edAba = 'geral', anEstado = {mid:'', txt:'', lidos:null};
 function lerAnaliseEstatistica(texto){
   const linhas = String(texto||'').replace(/\r/g,'').split('\n').map(l => l.replace(/\s+/g,' ').trim()).filter(Boolean);
   const CAB = /^(assuntos?|t[óo]picos?|disciplinas?|mat[ée]rias?|conte[úu]dos?|%|percentual|grau de incid[êe]ncia|incid[êe]ncia|cobran[çc]a|% de cobran[çc]a|total|an[áa]lise estat[íi]stica|quantidade de quest[õo]es|n[ºo°]? ?de quest[õo]es|quest[õo]es)\b.*$/i;
@@ -3542,16 +3546,16 @@ function provIncRemover(){
 function cardProvInc(){
   if(!S.materias.length) return '';
   const cfg = S.config.provaInc, fontesNome = id => ((provInc ? provInc.d.fontes : cfg && cfg.fontes) || []).find(f => f.id === id);
-  let h = `<div class="card" id="cardProvInc" style="margin-top:16px"><h2>📊 Incidência pelas provas anteriores</h2>
+  let h = `<div class="card" id="cardProvInc" style="margin-top:16px"><h2>Incidência pelas provas anteriores</h2>
     <p class="mut" style="margin-top:-4px">A forma mais confiável de saber o que cai: cada questão das provas anteriores do concurso é classificada em um assunto do <b>seu</b> edital. O plano dá mais tempo e prioridade ao que mais caiu, e cada assunto mostra quantas questões teve.</p>`;
   if(cfg && !provInc){
     const ms = S.materias.filter(m => m.provaConf);
     h += `<div class="alert ok" style="margin:6px 0">Em uso: <b>${esc(cfg.concurso)}</b>, aplicado em ${br(cfg.em)}. Provas: ${cfg.fontes.map(f => esc(f.nome)).join('; ')}.</div>
       <table class="tb" style="margin:6px 0"><tr><th>Matéria</th><th class="n">Questões</th><th>Confiança</th></tr>${ms.map(m => `<tr><td>${esc(curto(m.nome,44))}</td><td class="n">${m.provaN||0}</td><td>${m.provaConf==='sem dados'?'<span class="mut">não caiu nas provas</span>':m.provaSoComp?`${m.provaConf} <span class="mut">· só provas complementares; peso 1 no ajuste</span>`:m.provaConf}</td></tr>`).join('')}</table>
-      <div class="inl"><button class="g" onclick="provIncPesos()">Ajustar os pesos das matérias pelas provas</button><label class="g" style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;padding:9px 15px;border:1px solid var(--line);border-radius:11px">Trocar arquivo<input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"></label><button class="lk" style="color:var(--bad)" onclick="provIncRemover()">remover</button></div></div>`;
+      <div class="inl"><button class="g" onclick="provIncPesos()">Ajustar os pesos das matérias pelas provas</button><button class="g" onclick="this.nextElementSibling.click()">Trocar arquivo</button><input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"><button class="lk" style="color:var(--bad)" onclick="provIncRemover()">remover</button></div></div>`;
     return h;
   }
-  if(!provInc) return h + `<div class="inl"><label class="b" style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">📂 Abrir arquivo de incidência (.json)<input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"></label></div></div>`;
+  if(!provInc) return h + `<div class="inl"><button class="b" onclick="this.nextElementSibling.click()">📂 Abrir arquivo de incidência (.json)</button><input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"></div></div>`;
   const d = provInc.d, L = provInc.lig;
   h += `<div class="alert info" style="margin:6px 0"><b>${esc(d.concurso||'')}</b><br>${(d.fontes||[]).map(f => `${esc(f.nome)}: ${f.itens} questões${f.complementar ? ' · fonte complementar: ordena os assuntos, não conta no peso da matéria' : ''}${f.foraDoEdital ? ` (${f.foraDoEdital} de matérias que não estão no edital atual)` : ''}${f.peso < 1 ? ` · vale ${String(f.peso).replace('.',',')} por ser mais antiga` : ''}`).join('<br>')}</div>
     ${provInc.semLigar ? `<p class="mut">${provInc.semLigar} assunto(s) do arquivo não existem no seu edital e foram ignorados.</p>` : ''}`;
@@ -3602,16 +3606,38 @@ function cardTecInc(){
   }
   return h + '</div>';
 }
+// card da aba Edital como seção numerada e destacada
+function edSec(n, html){
+  if(!html) return '';
+  html = html.replace(/<div class="card"/, '<div class="card edsec"').replace(/<h2([^>]*)>/, `<h2$1><span class="ednum">${n}</span>`);
+  return html;
+}
 function edAbas(){
-  return `<div class="inl" style="margin:0 0 4px;gap:8px">${[['vert','Edital verticalizado'],['estat','Análise estatística']].map(([k,r]) => `<button class="${edAba===k?'b':'g'}" onclick="edAba='${k}';render()">${r}</button>`).join('')}</div>`;
+  return `<div class="inl" style="margin:0 0 4px;gap:8px">${[['geral','Meu edital'],['vert','Edital verticalizado'],['estat','Análise estatística']].map(([k,r]) => `<button class="${edAba===k?'b':'g'}" onclick="edAba='${k}';render()">${r}</button>`).join('')}</div>`;
 }
 /* ---------- Edital ---------- */
 const abertas = new Set();
+function cardNovaMat(){
+  return `<div class="card" style="margin-top:16px" id="cardnovamat"><h2>Adicionar matérias ao edital</h2>
+    <p class="mut">Copie do edital e cole aqui, do jeito que vem: o nome da matéria, um traço (ou dois-pontos) e os assuntos numerados um ao lado do outro. Pode colar várias matérias de uma vez, uma depois da outra. Cada número vira um assunto.</p>
+    <textarea id="nm" style="min-height:160px" placeholder="Noções de Direito Administrativo - 1. Noções de organização administrativa. 2. Administração direta e indireta, centralizada e descentralizada. 3. Desconcentração. 4. Princípios expressos e implícitos da administração pública.
+Noções de Direito Constitucional - 1. Constituição Federal de 1988. Princípios fundamentais. 2. Direitos e garantias fundamentais."></textarea>
+    <div class="inl"><button class="b" onclick="addMat()">Adicionar ao edital</button><span class="mut" id="nmprev"></span></div>
+    <h3>Ou envie uma planilha</h3><p class="mut" style="margin-top:0">Arquivo .xlsx ou .csv com uma linha por assunto e as colunas <b>Disciplina</b> (ou Matéria) e <b>Tópico</b> (ou Assunto). Se tiver, também entram as colunas <b>Peso</b> (1 a 5) e <b>Incidência</b> (1 a 3, ou Baixa/Média/Alta) e, para os links das metas, <b>Curso Estratégia</b> (link ou nome do curso da matéria), <b>Aula</b> (ex.: 03 ou Aula 03), <b>Link da aula</b> e <b>Caderno TEC</b>. Depois de importar, o app oferece ligar ao Estratégia as matérias que ficaram sem curso. As outras colunas são ignoradas.</p>
+    ${S.materias.length ? `<div class="inl" style="margin:6px 0 0;gap:14px">
+      <label style="display:flex;gap:6px;align-items:center;color:var(--ink);margin:0"><input type="radio" name="pl_modo" value="trocar" style="width:auto" ${planModo!=='somar'?'checked':''} onchange="planModo='trocar'"> <b>Substituir o edital atual</b> <span class="mut">(o atual fica em Editais guardados)</span></label>
+      <label style="display:flex;gap:6px;align-items:center;color:var(--ink);margin:0"><input type="radio" name="pl_modo" value="somar" style="width:auto" ${planModo==='somar'?'checked':''} onchange="planModo='somar'"> Acrescentar ao edital atual</label></div>` : ''}
+    <div class="inl"><input type="file" accept=".xlsx,.xls,.csv" style="width:auto" onchange="edPlanilha(this)"></div></div>`;
+}
 function vEdital(){
   if(S.materias.some(m => m.topicos.some(temArtigos))){ if(LS.pronto && LS.sig !== lsAssinatura()) lsInvalidar(); if(!LS.pronto && !LS.preparando) lsPreparar(); }
   if(edAba === 'estat') return edAbas() + vAnalise();
   const tot = S.materias.reduce((s,m)=>s+m.topicos.length,0), conc = S.materias.reduce((s,m)=>s+m.topicos.filter(t=>t.status==='concluido').length,0);
-  let h = edAbas() + cardMeuEdital() + cardPdf() + cardEstrategia() + cardProvInc() + `<div class="card" style="margin-top:16px"><div class="inl" style="margin:0;justify-content:space-between;align-items:center"><h2 style="margin:0">Edital verticalizado <span class="mut">${conc}/${tot} assuntos concluídos (${pct(tot?conc/tot:null)})</span></h2>
+  if(edAba === 'geral'){
+    const secs = [cardMeuEdital() + cardPdf(), cardNovaMat(), cardEstrategia(), cardProvInc(), bancoOnline() ? cardBanco() : ''].filter(Boolean);
+    return edAbas() + secs.map((x,i) => edSec(i+1, x)).join('');
+  }
+  let h = edAbas() + `<div class="card" style="margin-top:16px"><div class="inl" style="margin:0;justify-content:space-between;align-items:center"><h2 style="margin:0">Edital verticalizado <span class="mut">${conc}/${tot} assuntos concluídos (${pct(tot?conc/tot:null)})</span></h2>
       <button class="${novaMatAberta?'g':'b'}" onclick="novaMatAberta=!novaMatAberta;render();setTimeout(()=>{const e=document.getElementById('vm_nome');if(e)e.focus()},50)">${novaMatAberta?'Cancelar':'+ Adicionar matéria'}</button></div>
     <p class="mut">Marque ✓ quando dominar o assunto. Peso: importância da matéria na prova (1–5). Nível: seu domínio atual (1 = fraco, 5 = forte). Incidência: quanto cai na banca. Para incluir assuntos numa matéria, abra a matéria e use <b>Adicionar assuntos</b> no fim da lista.</p>
     ${novaMatAberta ? `<div class="caixa" style="margin:0 0 12px"><b>Nova matéria</b>
@@ -3650,17 +3676,9 @@ function vEdital(){
         <button class="b" onclick="addTop('${m.id}')">Adicionar</button></div>
       <div class="inl"><button class="g" style="color:var(--bad)" onclick="delMat('${m.id}')">Excluir matéria</button></div></div></div></details>`;
   }).join('') || '<div class="empty">Nenhuma matéria cadastrada.</div>';
-  h += `</div><div class="card" style="margin-top:16px" id="cardnovamat"><h2>Adicionar matérias do edital</h2>
-    <p class="mut">Copie do edital e cole aqui, do jeito que vem: o nome da matéria, um traço (ou dois-pontos) e os assuntos numerados um ao lado do outro. Pode colar várias matérias de uma vez, uma depois da outra. Cada número vira um assunto.</p>
-    <textarea id="nm" style="min-height:160px" placeholder="Noções de Direito Administrativo - 1. Noções de organização administrativa. 2. Administração direta e indireta, centralizada e descentralizada. 3. Desconcentração. 4. Princípios expressos e implícitos da administração pública.
-Noções de Direito Constitucional - 1. Constituição Federal de 1988. Princípios fundamentais. 2. Direitos e garantias fundamentais."></textarea>
-    <div class="inl"><button class="b" onclick="addMat()">Adicionar ao edital</button><span class="mut" id="nmprev"></span></div>
-    <h3>Ou envie uma planilha</h3><p class="mut" style="margin-top:0">Arquivo .xlsx ou .csv com uma linha por assunto e as colunas <b>Disciplina</b> (ou Matéria) e <b>Tópico</b> (ou Assunto). Se tiver, também entram as colunas <b>Peso</b> (1 a 5) e <b>Incidência</b> (1 a 3, ou Baixa/Média/Alta) e, para os links das metas, <b>Curso Estratégia</b> (link ou nome do curso da matéria), <b>Aula</b> (ex.: 03 ou Aula 03), <b>Link da aula</b> e <b>Caderno TEC</b>. Depois de importar, o app oferece ligar ao Estratégia as matérias que ficaram sem curso. As outras colunas são ignoradas.</p>
-    ${S.materias.length ? `<div class="inl" style="margin:6px 0 0;gap:14px">
-      <label style="display:flex;gap:6px;align-items:center;color:var(--ink);margin:0"><input type="radio" name="pl_modo" value="trocar" style="width:auto" ${planModo!=='somar'?'checked':''} onchange="planModo='trocar'"> <b>Substituir o edital atual</b> <span class="mut">(o atual fica em Editais guardados)</span></label>
-      <label style="display:flex;gap:6px;align-items:center;color:var(--ink);margin:0"><input type="radio" name="pl_modo" value="somar" style="width:auto" ${planModo==='somar'?'checked':''} onchange="planModo='somar'"> Acrescentar ao edital atual</label></div>` : ''}
-    <div class="inl"><input type="file" accept=".xlsx,.xls,.csv" style="width:auto" onchange="edPlanilha(this)"></div></div>`;
-  return h + (bancoOnline() ? `<div style="margin-top:16px">${cardBanco()}</div>` : '');
+  h += `</div>`;
+  return h;
+
 }
 // Link direto na área do aluno do Estratégia: a aula do assunto, o curso da matéria ou, sem curso definido, "Minhas Matrículas"
 const EST_BASE = 'https://www.estrategiaconcursos.com.br/app/dashboard/cursos';
