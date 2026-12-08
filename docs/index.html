@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="114">
+<meta name="versao" content="115">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -96,6 +96,8 @@ main{padding:18px 28px 60px;max-width:1180px}
 .edsec{margin-top:18px !important;border:1.5px solid color-mix(in srgb, var(--acc) 38%, var(--line));border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,.14);position:relative;overflow:hidden;padding-left:24px}
 .edsec::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--acc)}
 .edsec > h2:first-of-type{font-size:21px !important;font-weight:800;color:var(--ink);justify-content:flex-start;padding-bottom:11px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.anrow{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(70px,3fr) auto;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.anrow:last-child{border-bottom:0}.anrow .bar{margin:0}.anrow small{display:block;margin-top:2px}.anrow .v{text-align:right;white-space:nowrap}
 .ednum{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--acc);color:var(--accink);font-size:15px;font-weight:800;flex:none}
 .card h2{font-size:15px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .card h3{font-size:14px;margin:14px 0 6px}
@@ -3241,7 +3243,7 @@ async function anImagens(files){
 }
 // Ctrl+V de uma imagem na aba Análise estatística
 document.addEventListener('paste', e => {
-  if(typeof aba === 'undefined' || aba !== 'edital' || edAba !== 'estat') return;
+  return; // a colagem da análise do Estratégia foi retirada (a análise agora vem das provas anteriores)
   const imgs = [...((e.clipboardData||{}).items||[])].filter(i => i.kind === 'file' && /^image\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean);
   if(imgs.length){ e.preventDefault(); anImagens(imgs); }
 });
@@ -3298,41 +3300,35 @@ function anUsarPeso(){
 }
 function anApagar(mid){ const m = mat(mid); if(!m) return; delete m.estat; m.topicos.forEach(t => delete t.estatP); save(); render(); }
 function vAnalise(){
-  if(!S.materias.length) return `<div class="card" style="margin-top:16px"><h2>Análise estatística</h2><div class="empty">Monte o edital primeiro (aba Edital verticalizado).</div></div>`;
-  const rel = anRelevancia(), maxP = Math.max(...rel.map(r => r.p), 1), algumaDisc = rel.some(r => r.disc != null);
-  const cor = p => p >= 15 ? 'ok' : p >= 7 ? '' : 'warn';
-  let h = `<div class="card" style="margin-top:16px"><h2>Relevância das disciplinas no concurso <span class="mut">${esc(S.config.concurso||'')}</span></h2>
-    <p class="mut">${algumaDisc ? 'Percentual de cobrança de cada disciplina pela análise estatística do Estratégia (as sem análise aparecem pelo peso do edital).' : 'Ainda sem a análise do Estratégia por disciplina: a relevância abaixo vem do peso de cada matéria no edital. Cole a tabela de disciplinas mais abaixo para usar os números do curso.'}</p>
-    ${rel.map((r,i) => `<div class="brow"><span><b>${i+1}.</b> ${esc(r.m.nome)}</span><div class="bar"><i class="${cor(r.p)}" style="width:${r.p/maxP*100}%"></i></div><span><b>${r.p.toFixed(1).replace('.',',')}%</b> <small class="mut">${r.fonte==='Estratégia'?'Estratégia':'peso '+r.m.peso}</small></span></div>`).join('')}
-    ${algumaDisc ? `<div class="inl"><button class="g" onclick="anUsarPeso()">Usar no peso das matérias</button><span class="mut">Ajusta o peso (1–5) de cada disciplina pela relevância e refaz o plano.</span></div>` : ''}</div>`;
-  // por matéria
-  h += `<div class="card" style="margin-top:16px"><h2>Assuntos mais cobrados em cada matéria</h2>
-    <p class="mut">Pela análise estatística do curso do Estratégia: quanto maior o percentual, mais o assunto cai nas provas da banca.</p>`;
-  const comAn = S.materias.filter(m => m.estat && (m.estat.itens||[]).length);
-  h += comAn.length ? comAn.map(m => { const it = anItens(m).sort((a,b) => b.p-a.p), mx = Math.max(...it.map(x=>x.p), 1);
-      const lig = m.topicos.filter(t => t.estatP != null).length;
-      return `<details class="mat" ${abertas.has('an'+m.id)?'open':''} ontoggle="this.open?abertas.add('an${m.id}'):abertas.delete('an${m.id}')"><summary><b style="flex:1;min-width:160px">${esc(m.nome)}</b><span class="mut">${it.length} assuntos · ${lig}/${m.topicos.length} ligados ao edital${m.estat.data?' · '+br(m.estat.data):''}</span></summary><div class="body">
-        ${it.map(({n,p}) => `<div class="brow"><span>${esc(n)}</span><div class="bar"><i class="${p>=mx*.6?'ok':p>=mx*.25?'':'warn'}" style="width:${p/mx*100}%"></i></div><span><b>${String(p).replace('.',',')}%</b></span></div>`).join('')}
-        <div class="inl"><button class="g" onclick="anUsarIncidencia('${m.id}')">Usar na incidência dos assuntos</button><button class="g" style="color:var(--bad)" onclick="anApagar('${m.id}')">Apagar análise</button></div></div></details>`; }).join('')
-    + `<div class="inl"><button class="b" onclick="anUsarIncidencia()">Usar a análise em todas as matérias</button><span class="mut">Assunto mais cobrado vira incidência alta, ganha mais tempo e prioridade no plano.</span></div>`
-    : '<div class="empty">Nenhuma análise colada ainda.</div>';
-  h += `</div>`;
-  // colar
-  const opt = `<option value="">Escolha…</option><option value="*" ${anEstado.mid==='*'?'selected':''}>Disciplinas do concurso (relevância de cada matéria)</option>` + S.materias.map(m => `<option value="${m.id}" ${anEstado.mid===m.id?'selected':''}>${esc(m.nome)}</option>`).join('');
-  h += `<div class="card" style="margin-top:16px"><h2>Colar análise estatística do Estratégia</h2>
-    <p class="mut">No PDF da aula do curso (normalmente a Aula 00 ou o início de cada aula), copie a tabela <b>“Análise estatística”</b> (ou tire um print dela e use <b>Adicionar imagem</b>), com o nome de cada assunto e o percentual de cobrança, e cole aqui. Escolha a matéria a que ela pertence. Se a tabela for das disciplinas do concurso, escolha “Disciplinas do concurso”.</p>
-    <div class="row"><div><label for="anMat">A tabela é de</label><select id="anMat" onchange="anEstado.mid=this.value">${opt}</select></div></div>
-    <label for="anTxt">Tabela copiada</label><textarea id="anTxt" style="min-height:150px" placeholder="Assunto   % de cobrança
-Pontuação   15,43%
-Concordância verbal e nominal   12,10%
-Crase   8,20%">${esc(anEstado.txt||'')}</textarea>
-    <div class="inl"><button class="b" onclick="anLer()">Ler a tabela</button>
-      <label class="g" style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:var(--ink);font-size:15px;padding:9px 15px;border:1px solid var(--line);border-radius:11px;background:var(--card)">🖼️ Adicionar imagem<input type="file" accept="image/*" multiple style="display:none" onchange="anImagens(this.files);this.value=''"></label>
-      <span class="mut">Print da tabela (PNG ou JPG). Também dá para colar a imagem aqui com Ctrl+V.</span></div>
-    ${anEstado.ocr ? `<div class="alert ${/^Não foi|não achei/.test(anEstado.ocr)?'bad':'info'}" id="anOcr" style="margin-top:10px">${esc(anEstado.ocr)}</div>` : ''}
-    ${anEstado.lidos && anEstado.lidos.length ? `<h3>Confira (${anEstado.lidos.length} linhas)</h3>${anEstado.lidos.map(x => `<div class="brow"><span>${esc(x.nome)}</span><div class="bar"><i style="width:${Math.min(100,x.p)}%"></i></div><span>${String(x.p).replace('.',',')}%</span></div>`).join('')}
-      <div class="inl"><button class="b" onclick="anSalvar()">Guardar análise</button><button class="g" onclick="anEstado={mid:'',txt:'',lidos:null};render()">Descartar</button></div>` : ''}</div>`;
-  return h;
+  if(!S.materias.length) return `<div class="card edsec"><h2>Análise estatística</h2><div class="empty">Monte o edital primeiro (aba Meu edital).</div></div>`;
+  const cfg = S.config.provaInc;
+  if(!cfg) return `<div class="card edsec"><h2>Análise estatística</h2>
+    <p class="mut">A análise estatística vem das <b>provas anteriores</b> do concurso: cada questão é classificada em um assunto do seu edital, e aqui você vê o quanto cada matéria e cada assunto caíram.</p>
+    <div class="empty">Ainda não há provas anteriores ligadas a este edital.</div>
+    <div class="inl"><button class="b" onclick="edAba='geral';render();setTimeout(()=>{const c=document.getElementById('cardProvInc');if(c)c.scrollIntoView({behavior:'smooth'})},60)">Importar o arquivo de incidência</button><span class="mut">Fica em Meu edital → 4. Incidência pelas provas anteriores.</span></div></div>`;
+  const fontes = cfg.fontes || [], fN = f => { const nm = f.nome||f.id, y = nm.match(/\b(19|20)\d\d\b/); return y ? y[0] : nm.split(' · ')[0]; }, comp = new Set(fontes.filter(f => f.complementar).map(f => f.id));
+  const nFonte = (t, id) => (t.provaFontes && t.provaFontes[id]) || 0;
+  const mats = S.materias.map(m => { const porF = {}; fontes.forEach(f => porF[f.id] = m.topicos.reduce((s,t) => s + nFonte(t, f.id), 0));
+    const nc = m.provaNConc != null ? +m.provaNConc : +m.provaN||0; return {m, porF, nc, n:+m.provaN||0}; });
+  const totC = mats.reduce((s,x) => s + x.nc, 0) || 1, maxP = Math.max(...mats.map(x => x.nc/totC*100), 1);
+  const cor = (v, mx) => v >= mx*.6 ? 'ok' : v >= mx*.25 ? '' : 'warn';
+  let h = `<div class="card edsec"><h2>Provas usadas</h2>
+    <p class="mut" style="margin-top:0">${esc(cfg.concurso||'')} · aplicado em ${br(cfg.em)}</p>
+    ${fontes.map(f => `<div style="margin:4px 0">📄 ${esc(f.nome)}${f.complementar ? ' <span class="tag">complementar</span>' : ''}</div>`).join('')}
+    <p class="mut">${comp.size ? 'Provas complementares (como as de outro órgão) só ordenam os assuntos da matéria; não entram na fatia de cada matéria abaixo.' : ''}</p></div>`;
+  h += `<div class="card edsec"><h2>Quanto cada matéria caiu</h2>
+    <p class="mut" style="margin-top:0">Fatia de cada matéria no total de questões das provas do concurso. É a melhor referência para o peso da matéria no plano.</p>
+    ${mats.slice().sort((a,b) => b.nc - a.nc).map((x,i) => { const pc = x.nc/totC*100;
+      return `<div class="anrow"><div><b>${i+1}.</b> ${esc(curto(x.m.nome,44))}<small class="mut">${fontes.filter(f => !comp.has(f.id)).map(f => `${fN(f)}: ${x.porF[f.id]} quest.`).join(' · ')} · peso atual ${x.m.peso}</small></div><div class="bar"><i class="${cor(pc,maxP)}" style="width:${pc/maxP*100}%"></i></div><div class="v"><b>${pc.toFixed(1).replace('.',',')}%</b></div></div>`; }).join('')}
+    <div class="inl"><button class="g" onclick="provIncPesos()">Ajustar os pesos das matérias por estas fatias</button><span class="mut">Você pode mudar à mão depois, no Edital verticalizado.</span></div></div>`;
+  h += `<div class="card edsec"><h2>Assuntos mais cobrados em cada matéria</h2>
+    <p class="mut" style="margin-top:0">Quantas questões de cada assunto caíram em cada prova. O plano dá mais tempo e prioridade aos de cima; os que não caíram ficam para o fim da matéria.</p>`;
+  h += mats.slice().sort((a,b) => b.nc - a.nc).map(({m,n}) => { const ts = m.topicos.slice().sort((a,b) => (+b.provaQ||0) - (+a.provaQ||0)), mx = Math.max(...ts.map(t => +t.provaQ||0), .01);
+      return `<details class="mat" ${abertas.has('an'+m.id)?'open':''} ontoggle="this.open?abertas.add('an${m.id}'):abertas.delete('an${m.id}')"><summary><b style="flex:1;min-width:160px">${esc(m.nome)}</b><span class="mut">${n} quest${n===1?'ão':'ões'}${m.provaConf && m.provaConf!=='sem dados' ? ' · confiança '+m.provaConf : ''}</span></summary><div class="body">
+        ${!n ? '<p class="mut">Esta matéria não caiu nas provas usadas.</p>' : ts.map(t => { const q = +t.provaQ||0;
+          return `<div class="anrow"><div>${esc(curto(t.nome,90))}<small class="mut">${q ? fontes.filter(f => nFonte(t,f.id)).map(f => `${fN(f)}: ${nFonte(t,f.id)}`).join(' · ') : 'não caiu nas provas usadas'}</small></div><div class="bar"><i class="${q ? cor(q,mx) : 'warn'}" style="width:${q ? Math.max(4, q/mx*100) : 0}%"></i></div><div class="v"><b>${t.provaN||0}</b> <span class="tag">${NIVEL_TXT[t.incid]||'Média'}</span></div></div>`; }).join('')}
+      </div></details>`; }).join('');
+  return h + `</div>`;
 }
 /* ---------- Incidência pelo TEC: lê o índice de assuntos dos cadernos (quantas questões de cada assunto)
    e calcula quanto cada assunto do edital é cobrado dentro da matéria ---------- */
