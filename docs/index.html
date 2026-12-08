@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="110">
+<meta name="versao" content="111">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -636,13 +636,16 @@ const SEM_PAG = {1:40, 2:60, 3:90};
 const posEdital = () => S.config.fase === 'pos';
 // incidência relativa do assunto dentro da matéria (1 = média): % do Estratégia, questões do TEC ou baixa/média/alta
 function incRelativa(m,t){
+  if(t.provaQ != null){ // provas anteriores do próprio concurso: fonte mais confiável (0,5 de suavização para não zerar o assunto)
+    const v = m.topicos.filter(x => x.provaQ != null).map(x => +x.provaQ + .5), media = v.reduce((s,x)=>s+x,0) / (v.length||1);
+    return (+t.provaQ + .5) / (media||1); }
   const rel = k => { const v = m.topicos.filter(x => x[k] != null).map(x => +x[k]); const media = v.reduce((s,x)=>s+x,0) / (v.length||1); return (+t[k]||0) / (media||1); };
   if(t.estatP != null && (posEdital() || t.tecQ == null)) return rel('estatP');
   if(t.tecQ != null) return rel('tecQ');
   return {1:.5, 2:1, 3:1.6}[t.incid] || 1;
 }
 function fatorIncid(m,t){
-  if(t.tecQ == null && t.estatP == null) return F_INC[t.incid] || 1;
+  if(t.tecQ == null && t.estatP == null && t.provaQ == null) return F_INC[t.incid] || 1;
   return Math.min(1.8, Math.max(.6, Math.sqrt(incRelativa(m,t))));
 }
 // ponto fraco do pré-edital: acerto abaixo do limiar no assunto (1 = sem fraqueza; até 1,6)
@@ -1675,7 +1678,7 @@ function detalheMeta(x,m,t){
   return `Assunto abaixo de ${S.config.limiar}% · caderno de questões do TEC` + incTxt(m,t);
 }
 // "cai X% nas provas": mostrado nas metas do pós-edital
-const incTxt = (m,t) => !posEdital() || !t ? '' : t.estatP != null ? ` · cai ${String(t.estatP).replace('.',',')}% nas provas (Estratégia)` : t.tecQ != null ? ` · ${t.tecQ} questões no TEC` : '';
+const incTxt = (m,t) => !t ? '' : t.provaQ != null ? ` · ${t.provaN ? `${t.provaN} quest${t.provaN>1?'ões':'ão'} nas provas anteriores` : 'não caiu nas provas anteriores'}` : !posEdital() ? '' : t.estatP != null ? ` · cai ${String(t.estatP).replace('.',',')}% nas provas (Estratégia)` : t.tecQ != null ? ` · ${t.tecQ} questões no TEC` : '';
 function cardFixa(x,i,dia){
   const ativa = S.timer && S.timer.metaId===x.id, m = mat(x.materiaId);
   let h = `<div class="meta fixa ${x.feita?'feita':''} ${ativa?'ativa':''}"><div class="ck">${x.feita?'✓':i+1}</div>
@@ -3479,6 +3482,84 @@ function tecIncAplicar(){
   avisar(`Incidência pelo TEC aplicada: ${nT} assuntos em ${nM} matéria(s). As metas pendentes foram refeitas.`);
 }
 const NIVEL_TXT = {1:'Baixa', 2:'Média', 3:'Alta'};
+/* ---------- Incidência pelas provas anteriores ----------
+   Arquivo {tipo:'estudo-guiado-incidencia', concurso, fontes:[{id,nome,itens,peso,foraDoEdital}],
+            itens:[{materia, assunto, id, mid, q (questões ponderadas), n:{fonte: questões}}]}
+   Cada questão das provas foi classificada em um assunto do edital. Liga pelo id do assunto (arquivo feito a partir
+   do edital do aluno) ou pelo nome exato da matéria + assunto (mesmo edital usado por outro aluno). */
+let provInc = null;
+function provIncArquivo(inp){ const f = inp.files && inp.files[0]; if(!f) return; const r = new FileReader(); r.onload = () => provIncLer(String(r.result)); r.readAsText(f, 'utf-8'); inp.value = ''; }
+function provIncLer(txt){
+  let d; try{ d = JSON.parse(txt); }catch(e){ return avisar('Não consegui ler o arquivo. Use o arquivo de incidência (.json) gerado para o seu edital.'); }
+  if(!d || d.tipo !== 'estudo-guiado-incidencia' || !Array.isArray(d.itens)) return avisar('Este arquivo não é um arquivo de incidência do Estudo Guiado.');
+  const porId = {}, porNome = {};
+  S.materias.forEach(m => m.topicos.forEach(t => { porId[t.id] = [m,t]; porNome[norm(m.nome).trim()+'|'+norm(t.nome).trim()] = [m,t]; }));
+  const lig = {}; let semLigar = 0, ligados = 0;
+  d.itens.forEach(it => {
+    let x = porId[it.id]; if(x && norm(x[1].nome).trim() !== norm(it.assunto).trim()) x = null;
+    x = x || porNome[norm(it.materia).trim()+'|'+norm(it.assunto).trim()];
+    if(!x){ if(+it.q) semLigar++; return; }
+    lig[x[1].id] = {q:+it.q||0, n:it.n||{}}; ligados++; });
+  if(!ligados) return avisar('Nenhum assunto do arquivo bate com o seu edital. Este arquivo foi feito para outro edital.');
+  provInc = {d, lig, semLigar}; render();
+  setTimeout(() => { const c = document.getElementById('cardProvInc'); if(c) c.scrollIntoView({behavior:'smooth', block:'start'}); }, 50);
+}
+// nível (baixa/média/alta) de cada assunto da matéria pelas questões das provas
+function provIncNiveis(m){
+  const L = provInc.lig, tops = m.topicos.filter(t => L[t.id]); if(!tops.length) return null;
+  const tot = tops.reduce((s,t) => s + L[t.id].q, 0); if(!tot) return {tot:0, nq:0, niv:{}};
+  const media = tot / m.topicos.length, nq = tops.reduce((s,t) => s + Object.values(L[t.id].n).reduce((a,b)=>a+b,0), 0), niv = {};
+  m.topicos.forEach(t => { const q = L[t.id] ? L[t.id].q : 0;
+    niv[t.id] = !q ? (nq >= 10 ? 1 : 2) : q >= media*1.3 ? 3 : q >= media*.5 ? 2 : 1; });
+  return {tot, nq, niv};
+}
+const provConf = nq => nq >= 20 ? 'alta' : nq >= 8 ? 'média' : 'baixa';
+function provIncAplicar(){
+  let nT = 0, nM = 0; const L = provInc.lig;
+  S.materias.forEach(m => { const r = provIncNiveis(m); if(!r) return;
+    m.topicos.forEach(t => { const x = L[t.id];
+      if(x){ t.provaQ = x.q; t.provaN = Object.values(x.n).reduce((a,b)=>a+b,0); t.provaFontes = x.n; } else { t.provaQ = 0; t.provaN = 0; t.provaFontes = {}; }
+      if(r.tot){ t.incid = r.niv[t.id]; nT++; } });
+    m.provaConf = r.tot ? provConf(r.nq) : 'sem dados'; m.provaN = r.nq; nM++; });
+  S.config.provaInc = {concurso: provInc.d.concurso || '', fontes: (provInc.d.fontes||[]).map(f => ({id:f.id, nome:f.nome})), em: hoje()};
+  provInc = null; gerarMetas(true); save(); render();
+  avisar(`Incidência pelas provas anteriores aplicada em ${nT} assuntos de ${nM} matérias. O plano passa a dar mais tempo e prioridade ao que mais caiu, e as metas pendentes foram refeitas.`);
+}
+function provIncPesos(){
+  const tot = S.materias.reduce((s,m) => s + (+m.provaN||0), 0); if(!tot) return;
+  S.materias.forEach(m => { if(m.provaN == null) return; const p = m.provaN / tot * 100; m.peso = p >= 13 ? 5 : p >= 9 ? 4 : p >= 6 ? 3 : p >= 3 ? 2 : 1; });
+  gerarMetas(true); save(); render(); avisar('Pesos das matérias ajustados pela quantidade de questões de cada uma nas provas anteriores.');
+}
+function provIncRemover(){
+  S.materias.forEach(m => { delete m.provaConf; delete m.provaN; m.topicos.forEach(t => { delete t.provaQ; delete t.provaN; delete t.provaFontes; }); });
+  delete S.config.provaInc; gerarMetas(true); save(); render(); avisar('Incidência pelas provas anteriores removida. A incidência de cada assunto ficou como está; ajuste à mão se quiser.');
+}
+function cardProvInc(){
+  if(!S.materias.length) return '';
+  const cfg = S.config.provaInc, fontesNome = id => ((provInc ? provInc.d.fontes : cfg && cfg.fontes) || []).find(f => f.id === id);
+  let h = `<div class="card" id="cardProvInc" style="margin-top:16px"><h2>📊 Incidência pelas provas anteriores</h2>
+    <p class="mut" style="margin-top:-4px">A forma mais confiável de saber o que cai: cada questão das provas anteriores do concurso é classificada em um assunto do <b>seu</b> edital. O plano dá mais tempo e prioridade ao que mais caiu, e cada assunto mostra quantas questões teve.</p>`;
+  if(cfg && !provInc){
+    const ms = S.materias.filter(m => m.provaConf);
+    h += `<div class="alert ok" style="margin:6px 0">Em uso: <b>${esc(cfg.concurso)}</b>, aplicado em ${br(cfg.em)}. Provas: ${cfg.fontes.map(f => esc(f.nome)).join('; ')}.</div>
+      <table class="tb" style="margin:6px 0"><tr><th>Matéria</th><th class="n">Questões</th><th>Confiança</th></tr>${ms.map(m => `<tr><td>${esc(curto(m.nome,44))}</td><td class="n">${m.provaN||0}</td><td>${m.provaConf==='sem dados'?'<span class="mut">não caiu nas provas</span>':m.provaConf}</td></tr>`).join('')}</table>
+      <div class="inl"><button class="g" onclick="provIncPesos()">Ajustar os pesos das matérias pelas provas</button><label class="g" style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;padding:9px 15px;border:1px solid var(--line);border-radius:11px">Trocar arquivo<input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"></label><button class="lk" style="color:var(--bad)" onclick="provIncRemover()">remover</button></div></div>`;
+    return h;
+  }
+  if(!provInc) return h + `<div class="inl"><label class="b" style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">📂 Abrir arquivo de incidência (.json)<input type="file" accept=".json,application/json" style="display:none" onchange="provIncArquivo(this)"></label></div></div>`;
+  const d = provInc.d, L = provInc.lig;
+  h += `<div class="alert info" style="margin:6px 0"><b>${esc(d.concurso||'')}</b><br>${(d.fontes||[]).map(f => `${esc(f.nome)}: ${f.itens} questões${f.foraDoEdital ? ` (${f.foraDoEdital} de matérias que não estão no edital atual)` : ''}${f.peso < 1 ? ` · vale ${String(f.peso).replace('.',',')} por ser mais antiga` : ''}`).join('<br>')}</div>
+    ${provInc.semLigar ? `<p class="mut">${provInc.semLigar} assunto(s) do arquivo não existem no seu edital e foram ignorados.</p>` : ''}`;
+  S.materias.forEach(m => { const r = provIncNiveis(m); if(!r) return;
+    const ids = (d.fontes||[]).map(f => f.id);
+    h += `<details class="mat"${r.tot ? '' : ''}><summary><b style="flex:1">${esc(m.nome)}</b><span class="mut">${r.nq} questões · confiança ${r.tot ? provConf(r.nq) : '—'}</span></summary><div class="body">
+      ${!r.tot ? '<p class="mut">Nenhuma questão desta matéria nas provas: a incidência dos assuntos fica como está.</p>' : `<table class="tb"><tr><th>Assunto</th>${ids.map(id => `<th class="n" title="${esc((fontesNome(id)||{}).nome||id)}">${esc(id.replace(/\D+/g,'') || id)}</th>`).join('')}<th>Incidência</th></tr>
+      ${m.topicos.map(t => { const x = L[t.id] || {n:{}}, nv = r.niv[t.id];
+        return `<tr><td>${esc(curto(t.nome,60))}</td>${ids.map(id => `<td class="n">${x.n[id]||'<span class="mut">0</span>'}</td>`).join('')}<td>${nv !== t.incid ? `${NIVEL_TXT[t.incid]||'Média'} → <b>${NIVEL_TXT[nv]}</b>` : NIVEL_TXT[nv]}</td></tr>`; }).join('')}</table>`}</div></details>`; });
+  h += `<p class="mut">Confiança: alta com 20 questões ou mais na matéria, média com 8 a 19, baixa com menos. Assunto que não caiu fica com incidência baixa só quando a matéria teve 10 questões ou mais; com poucas questões, fica média.</p>
+    <div class="inl"><button class="b" onclick="provIncAplicar()">Aplicar a incidência e refazer o plano</button><button class="g" onclick="provInc=null;render()">Cancelar</button></div></div>`;
+  return h;
+}
 function cardTecInc(){
   if(!S.materias.length) return '';
   const feitas = S.materias.filter(m => m.tecAtualizado).length;
@@ -3525,7 +3606,7 @@ function vEdital(){
   if(S.materias.some(m => m.topicos.some(temArtigos))){ if(LS.pronto && LS.sig !== lsAssinatura()) lsInvalidar(); if(!LS.pronto && !LS.preparando) lsPreparar(); }
   if(edAba === 'estat') return edAbas() + vAnalise();
   const tot = S.materias.reduce((s,m)=>s+m.topicos.length,0), conc = S.materias.reduce((s,m)=>s+m.topicos.filter(t=>t.status==='concluido').length,0);
-  let h = edAbas() + cardMeuEdital() + cardPdf() + cardEstrategia() + cardTecInc() + `<div class="card" style="margin-top:16px"><div class="inl" style="margin:0;justify-content:space-between;align-items:center"><h2 style="margin:0">Edital verticalizado <span class="mut">${conc}/${tot} assuntos concluídos (${pct(tot?conc/tot:null)})</span></h2>
+  let h = edAbas() + cardMeuEdital() + cardPdf() + cardEstrategia() + cardProvInc() + cardTecInc() + `<div class="card" style="margin-top:16px"><div class="inl" style="margin:0;justify-content:space-between;align-items:center"><h2 style="margin:0">Edital verticalizado <span class="mut">${conc}/${tot} assuntos concluídos (${pct(tot?conc/tot:null)})</span></h2>
       <button class="${novaMatAberta?'g':'b'}" onclick="novaMatAberta=!novaMatAberta;render();setTimeout(()=>{const e=document.getElementById('vm_nome');if(e)e.focus()},50)">${novaMatAberta?'Cancelar':'+ Adicionar matéria'}</button></div>
     <p class="mut">Marque ✓ quando dominar o assunto. Peso: importância da matéria na prova (1–5). Nível: seu domínio atual (1 = fraco, 5 = forte). Incidência: quanto cai na banca. Para incluir assuntos numa matéria, abra a matéria e use <b>Adicionar assuntos</b> no fim da lista.</p>
     ${novaMatAberta ? `<div class="caixa" style="margin:0 0 12px"><b>Nova matéria</b>
