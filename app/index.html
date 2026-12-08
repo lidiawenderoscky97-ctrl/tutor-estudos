@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="115">
+<meta name="versao" content="116">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -75,9 +75,8 @@ main{padding:18px 28px 60px;max-width:1180px}
 @media (max-width:1000px){.g2,.g3{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
 .col>.card+.card{margin-top:16px}
-.edsec{margin-top:18px !important;border:1.5px solid color-mix(in srgb, var(--acc) 38%, var(--line));border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,.14);position:relative;overflow:hidden;padding-left:24px}
-.edsec::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--acc)}
-.edsec > h2:first-of-type{font-size:21px !important;font-weight:800;color:var(--ink);justify-content:flex-start;padding-bottom:11px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.edsec{margin-top:18px !important}
+.edsec > h2:first-of-type{justify-content:flex-start}
 .anrow{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(70px,3fr) auto;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
 .anrow:last-child{border-bottom:0}.anrow .bar{margin:0}.anrow small{display:block;margin-top:2px}.anrow .v{text-align:right;white-space:nowrap}
 .ednum{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--acc);color:var(--accink);font-size:15px;font-weight:800;flex:none}
@@ -266,6 +265,12 @@ main .mut{font-size:15px}
 main .card{padding:22px 26px;border-radius:16px}
 main .card h2{font-size:18px}
 main .card h3{font-size:16px}
+/* quadros destacados em todo o programa: borda na cor do tema, faixa à esquerda, sombra e título forte */
+main .card{border:1.5px solid color-mix(in srgb, var(--acc) 38%, var(--line));box-shadow:inset 6px 0 0 var(--acc), 0 6px 20px rgba(0,0,0,.13);padding-left:30px}
+main .card > h2:first-child{font-size:21px;font-weight:800;color:var(--ink);padding-bottom:11px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+main .card .card{box-shadow:0 2px 8px rgba(0,0,0,.08);padding-left:20px}
+main .card .card > h2:first-child{font-size:17px;border-bottom:0;padding-bottom:0}
+html.moderno main .card{box-shadow:inset 6px 0 0 var(--acc), 0 10px 30px -12px color-mix(in srgb, var(--acc) 30%, rgba(16,18,40,.18));border-color:color-mix(in srgb, var(--acc) 30%, var(--line))}
 .top h1{font-size:26px}
 .chip,.chip button{font-size:14px}
 aside button{font-size:15px}
