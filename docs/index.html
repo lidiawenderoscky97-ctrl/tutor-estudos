@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="117">
+<meta name="versao" content="118">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -1137,12 +1137,12 @@ async function iniciarMeta(id){
   const m = mat(meta.materiaId), t = topico(m, meta.topicoId);
   if(S.timer && S.timer.metaId===id){ if(!rodando()) pausarTimer(); return; }
   S.timer = novoTimer(id, meta.tipo==='fixa' ? meta.nome : (m?m.nome:'')+' › '+(t?t.nome:''));
-  somAviso(true); save(); render();
+  somAviso(true); pedirNotificacao(); save(); render(); agendarSomFim();
 }
 async function iniciarLivre(){
   if(S.timer && tempoTimer()>60000 && !(await confirmar('Já há um cronômetro rodando. Trocar por um pomodoro livre? (o tempo anterior será descartado)'))) return;
   S.timer = novoTimer(null, 'Estudo livre'); if(S.timer.modo!=='pomodoro'){ S.timer = {metaId:null, label:'Estudo livre', modo:'pomodoro', fase:'foco', faseInicio:Date.now(), faseFeito:0, focoAcum:0, feitos:0}; }
-  somAviso(true); save(); render();
+  somAviso(true); pedirNotificacao(); save(); render(); agendarSomFim();
 }
 const rotuloBotaoTimer = () => { const t = S.timer; return t && t.metaBatida ? '+15 min' : t && t.fase==='esperaPausa' ? '☕ Começar pausa' : t && t.fase==='espera' ? '▶ Começar foco' : rodando() ? '⏸ Pausar' : '▶ Retomar'; };
 function pausarTimer(){
@@ -1153,10 +1153,10 @@ function pausarTimer(){
     else if(t.fase==='esperaPausa'){ t.fase='pausa'; t.faseFeito=0; t.faseInicio=Date.now(); }
     else if(t.faseInicio){ t.faseFeito = decorridoFase(t); t.faseInicio=null; } else t.faseInicio=Date.now();
   } else { if(t.inicio){ t.acum += Date.now()-t.inicio; t.inicio=null; } else t.inicio=Date.now(); }
-  save(); render();
+  save(); render(); agendarSomFim();
 }
-function pularPausa(){ const t=S.timer; if(!t||t.modo!=='pomodoro') return; somAviso(true); t.fase='foco'; t.faseFeito=0; t.faseInicio=Date.now(); save(); render(); }
-function comecarPausa(){ const t=S.timer; if(!t||t.modo!=='pomodoro') return; somAviso(true); t.fase='pausa'; t.faseFeito=0; t.faseInicio=Date.now(); save(); render(); }
+function pularPausa(){ const t=S.timer; if(!t||t.modo!=='pomodoro') return; somAviso(true); t.fase='foco'; t.faseFeito=0; t.faseInicio=Date.now(); save(); render(); agendarSomFim(); }
+function comecarPausa(){ const t=S.timer; if(!t||t.modo!=='pomodoro') return; somAviso(true); t.fase='pausa'; t.faseFeito=0; t.faseInicio=Date.now(); save(); render(); agendarSomFim(); }
 async function pararTimer(){ if(S.timer && tempoTimer()>60000 && !(await confirmar('Descartar o tempo cronometrado?'))) return; S.timer=null; save(); render(); }
 function registrarLivre(){
   const min = Math.max(1, Math.round(tempoTimer()/60000)); S.timer = null; save();
@@ -1183,19 +1183,68 @@ function avancarPomodoro(){
   if(mudou){ save(); render(); }
   return mudou;
 }
-let audioCtx = null;
+let audioCtx = null, somAg = null;
+function ctxAudio(){
+  audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+  if(!audioCtx._vigia){ audioCtx._vigia = 1; audioCtx.addEventListener('statechange', () => { if(audioCtx.state !== 'running' && somAg) somAg.falhou = true; }); }
+  if(audioCtx.state==='suspended') audioCtx.resume();
+  return audioCtx;
+}
+// sinal simples e rápido: dois bipes curtos, no instante 'quando' do relógio de áudio
+function bipes(ctx, quando){
+  return [0, .18].map(d => { const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+    const t0 = quando + d; g.gain.setValueAtTime(.0001,t0); g.gain.exponentialRampToValueAtTime(.3,t0+.015); g.gain.exponentialRampToValueAtTime(.0001,t0+.12);
+    o.start(t0); o.stop(t0+.14); return o; });
+}
 function somAviso(soPreparar){
   try{
-    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
-    if(audioCtx.state==='suspended') audioCtx.resume();
+    const ctx = ctxAudio();
     if(soPreparar) return;
-    // sinal simples e rápido: dois bipes curtos
-    [0, .18].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
-      const t0 = audioCtx.currentTime + d; g.gain.setValueAtTime(.0001,t0); g.gain.exponentialRampToValueAtTime(.3,t0+.015); g.gain.exponentialRampToValueAtTime(.0001,t0+.12);
-      o.start(t0); o.stop(t0+.14); });
+    // o sinal já foi agendado no relógio de áudio e tocou na hora certa (mesmo com a aba em segundo plano): não repete
+    if(somAg && Date.now() >= somAg.alvo - 2500 && !somAg.falhou){ somAg = null; return; }
+    somAg = null;
+    bipes(ctx, ctx.currentTime);
   }catch(e){}
 }
+/* Sinal do fim do pomodoro com a aba em segundo plano: o navegador quase para os relógios da página quando você
+   está em outra aba, então o sinal é agendado com antecedência no relógio de áudio, que não para. Também mostra
+   uma notificação do sistema, se o aluno permitiu. */
+function fimPrevisto(){
+  const t = S && S.timer; if(!t || t.metaBatida || !rodando()) return null;
+  let fim = null, tipo = '';
+  if(t.modo==='pomodoro' && t.faseInicio && (t.fase==='foco' || t.fase==='pausa')){ fim = Date.now() + durFase(t) - decorridoFase(t); tipo = t.fase; }
+  const alvo = alvoMetaMs(t);
+  if(alvo && (t.modo!=='pomodoro' || t.fase==='foco')){ const f2 = Date.now() + alvo - tempoTimer(); if(fim == null || f2 < fim){ fim = f2; tipo = 'meta'; } }
+  return fim == null ? null : {fim, tipo};
+}
+function cancelarSomFim(){ if(!somAg) return; (somAg.nos||[]).forEach(o => { try{ o.stop(0); o.disconnect(); }catch(e){} }); clearTimeout(somAg.tid); somAg = null; }
+function agendarSomFim(){
+  const p = fimPrevisto();
+  if(somAg && p && !somAg.tocou && Math.abs(somAg.alvo - p.fim) < 1500) return;
+  if(somAg && somAg.tocou && Date.now() < somAg.alvo + 3000) return; // acabou de tocar; deixa o relógio da página processar o fim
+  cancelarSomFim();
+  if(!p) return;
+  const falta = p.fim - Date.now(); if(falta < 1200) return;
+  try{
+    const ctx = ctxAudio(), nos = bipes(ctx, ctx.currentTime + falta/1000);
+    somAg = {alvo:p.fim, tipo:p.tipo, nos, falhou: ctx.state !== 'running'};
+    somAg.tid = setTimeout(() => { if(somAg){ somAg.tocou = true; notificarFim(somAg.tipo); } }, falta);
+  }catch(e){}
+}
+function notificarFim(tipo){
+  try{
+    if(!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const c = cfgPomo(), t = S.timer, longa = t && (t.feitos+1) % c.ciclos === 0;
+    const body = tipo==='foco' ? `Foco concluído! Hora da pausa ${longa?'longa':'curta'}. Volte ao Estudo Guiado e clique em "Começar pausa".`
+               : tipo==='pausa' ? 'A pausa acabou. Volte ao Estudo Guiado e clique em "Começar foco".'
+               : 'Tempo da meta cumprido! Conclua a meta ou escolha mais tempo.';
+    const n = new Notification('Estudo Guiado · Pomodoro', {body, tag:'eg-pomodoro', renotify:true, requireInteraction:false});
+    n.onclick = () => { window.focus(); n.close(); };
+  }catch(e){}
+}
+function pedirNotificacao(){ try{ if('Notification' in window && Notification.permission === 'default' && !S.config.notifPedida){ S.config.notifPedida = 1; Notification.requestPermission(); } }catch(e){} }
+document.addEventListener('visibilitychange', () => { try{ if(S && S.timer) agendarSomFim(); }catch(e){} });
 function textoTimer(){
   const t = S.timer; if(!t) return '';
   if(t.metaBatida) return 'meta cumprida';
@@ -1248,7 +1297,7 @@ function maisTempoTimer(v){
   t.extraMin = (+t.extraMin||0) + v; t.metaBatida = false;
   if(t.modo==='pomodoro'){ if(t.fase==='foco' && !t.faseInicio) t.faseInicio = Date.now(); else if(t.fase==='espera'){ t.fase='foco'; t.faseFeito=0; t.faseInicio=Date.now(); } }
   else if(!t.inicio) t.inicio = Date.now();
-  avisar(`Mais ${v} min nesta meta. Bom estudo!`); save(); render();
+  avisar(`Mais ${v} min nesta meta. Bom estudo!`); save(); render(); agendarSomFim();
 }
 function bannerMetaBatida(compacto){
   const t = S.timer; if(!t || !t.metaBatida || !t.metaId) return '';
@@ -1259,8 +1308,9 @@ function bannerMetaBatida(compacto){
     <div class="inl" style="margin:6px 0 0">${bt}<button class="b" onclick="caixaAberta='${t.metaId}';ir('hoje')">Não, concluir a meta</button></div></div>`;
 }
 setInterval(() => {
-  if(!S || !S.timer) return;
+  if(!S || !S.timer){ if(somAg) cancelarSomFim(); return; }
   const mudouFase = avancarPomodoro();
+  agendarSomFim();
   if(checarMetaBatida() || mudouFase) return;
   if(rodando()){
     const b = document.querySelector('#cron b'); if(b) b.textContent = textoTimer();
