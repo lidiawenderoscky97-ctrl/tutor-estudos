@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="118">
+<meta name="versao" content="119">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -1157,7 +1157,7 @@ function pausarTimer(){
 }
 function pularPausa(){ const t=S.timer; if(!t||t.modo!=='pomodoro') return; somAviso(true); t.fase='foco'; t.faseFeito=0; t.faseInicio=Date.now(); save(); render(); agendarSomFim(); }
 function comecarPausa(){ const t=S.timer; if(!t||t.modo!=='pomodoro') return; somAviso(true); t.fase='pausa'; t.faseFeito=0; t.faseInicio=Date.now(); save(); render(); agendarSomFim(); }
-async function pararTimer(){ if(S.timer && tempoTimer()>60000 && !(await confirmar('Descartar o tempo cronometrado?'))) return; S.timer=null; save(); render(); }
+async function pararTimer(){ if(S.timer && tempoTimer()>60000 && !(await confirmar('Descartar o tempo cronometrado?'))) return; S.timer=null; cancelarSomFim(); maParar(); save(); render(); }
 function registrarLivre(){
   const min = Math.max(1, Math.round(tempoTimer()/60000)); S.timer = null; save();
   prefRegistro = {min}; ir('registrar');
@@ -1202,8 +1202,9 @@ function somAviso(soPreparar){
     const ctx = ctxAudio();
     if(soPreparar) return;
     // o sinal já foi agendado no relógio de áudio e tocou na hora certa (mesmo com a aba em segundo plano): não repete
-    if(somAg && Date.now() >= somAg.alvo - 2500 && !somAg.falhou){ somAg = null; return; }
+    if(somAg && Date.now() >= somAg.alvo - 2500 && !somAg.falhou && (!somAg.movel || somAg.tocou)){ somAg = null; return; }
     somAg = null;
+    if(ehMovel && maEl){ maSinal(); return; }
     bipes(ctx, ctx.currentTime);
   }catch(e){}
 }
@@ -1218,14 +1219,49 @@ function fimPrevisto(){
   if(alvo && (t.modo!=='pomodoro' || t.fase==='foco')){ const f2 = Date.now() + alvo - tempoTimer(); if(fim == null || f2 < fim){ fim = f2; tipo = 'meta'; } }
   return fim == null ? null : {fim, tipo};
 }
+/* Celular e tablet (Android): o navegador silencia o som "de página" quando a aba sai da tela, mas deixa a mídia
+   tocar (como um player de música). Então, enquanto o foco ou a pausa corre, toca um áudio de silêncio em repetição
+   e, na hora do fim, troca para o áudio do sinal. Aparece o controle de mídia "Estudo Guiado" na barra do aparelho. */
+const ehMovel = (() => { try{ return /Android|iPhone|iPad|iPod|Mobile|Tablet|SamsungBrowser/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); }catch(e){ return false; } })();
+let maEl = null, maUrls = null;
+function wavUrl(seg, gerar){ // WAV mono 8 kHz 16 bits
+  const sr = 8000, n = Math.round(seg*sr), buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
+  const w = (o, t) => { for(let i=0;i<t.length;i++) v.setUint8(o+i, t.charCodeAt(i)); };
+  w(0,'RIFF'); v.setUint32(4, 36+n*2, true); w(8,'WAVE'); w(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); w(36,'data'); v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++) v.setInt16(44+i*2, Math.max(-32767, Math.min(32767, Math.round(gerar(i/sr)*32767))), true);
+  return URL.createObjectURL(new Blob([buf], {type:'audio/wav'}));
+}
+function maPreparar(){
+  if(maEl) return maEl;
+  maUrls = { silencio: wavUrl(4, () => 0),
+    sinal: wavUrl(.9, t => { const b = t < .14 ? t : (t >= .18 && t < .32) ? t - .18 : -1; if(b < 0) return 0;
+      const env = Math.min(1, b/.015) * Math.max(0, 1 - Math.max(0, b-.02)/.12); return .45*env*Math.sin(2*Math.PI*880*t); }) };
+  maEl = new Audio(); maEl.preload = 'auto'; maEl.setAttribute('playsinline','');
+  maEl.addEventListener('timeupdate', maVigiar);
+  return maEl;
+}
+function maVigiar(){ // roda mesmo com a aba em segundo plano, porque a mídia está tocando
+  if(!somAg || somAg.tocou || !maEl || maEl._modo !== 'silencio') return;
+  if(Date.now() >= somAg.alvo - 120){ somAg.tocou = true; maSinal(); notificarFim(somAg.tipo); }
+}
+function maSinal(){ try{ maEl._modo = 'sinal'; maEl.loop = false; maEl.src = maUrls.sinal; maEl.play().catch(()=>{}); }catch(e){} }
+function maManter(tipo){ // chamada nos cliques (começar foco/pausa, retomar), quando o navegador permite tocar
+  if(!ehMovel) return;
+  try{ maPreparar(); if(maEl._modo !== 'silencio' || maEl.paused){ maEl._modo = 'silencio'; maEl.loop = true; maEl.src = maUrls.silencio; maEl.play().catch(()=>{}); }
+    if('mediaSession' in navigator){ navigator.mediaSession.metadata = new MediaMetadata({title: tipo==='pausa' ? 'Pausa do pomodoro' : 'Foco do pomodoro', artist: 'Estudo Guiado'}); }
+  }catch(e){}
+}
+function maParar(){ try{ if(maEl && maEl._modo === 'silencio'){ maEl.pause(); maEl._modo = ''; } }catch(e){} }
 function cancelarSomFim(){ if(!somAg) return; (somAg.nos||[]).forEach(o => { try{ o.stop(0); o.disconnect(); }catch(e){} }); clearTimeout(somAg.tid); somAg = null; }
 function agendarSomFim(){
   const p = fimPrevisto();
   if(somAg && p && !somAg.tocou && Math.abs(somAg.alvo - p.fim) < 1500) return;
   if(somAg && somAg.tocou && Date.now() < somAg.alvo + 3000) return; // acabou de tocar; deixa o relógio da página processar o fim
   cancelarSomFim();
-  if(!p) return;
+  if(!p){ maParar(); return; }
   const falta = p.fim - Date.now(); if(falta < 1200) return;
+  if(ehMovel){ somAg = {alvo:p.fim, tipo:p.tipo, nos:[], movel:true}; maManter(p.tipo); somAg.tid = setTimeout(maVigiar, falta); return; }
   try{
     const ctx = ctxAudio(), nos = bipes(ctx, ctx.currentTime + falta/1000);
     somAg = {alvo:p.fim, tipo:p.tipo, nos, falhou: ctx.state !== 'running'};
@@ -1239,7 +1275,9 @@ function notificarFim(tipo){
     const body = tipo==='foco' ? `Foco concluído! Hora da pausa ${longa?'longa':'curta'}. Volte ao Estudo Guiado e clique em "Começar pausa".`
                : tipo==='pausa' ? 'A pausa acabou. Volte ao Estudo Guiado e clique em "Começar foco".'
                : 'Tempo da meta cumprido! Conclua a meta ou escolha mais tempo.';
-    const n = new Notification('Estudo Guiado · Pomodoro', {body, tag:'eg-pomodoro', renotify:true, requireInteraction:false});
+    const op = {body, tag:'eg-pomodoro', renotify:true, requireInteraction:false};
+    if(ehMovel && navigator.serviceWorker && navigator.serviceWorker.getRegistration){ navigator.serviceWorker.getRegistration().then(r => { if(r) r.showNotification('Estudo Guiado · Pomodoro', op); }).catch(()=>{}); return; }
+    const n = new Notification('Estudo Guiado · Pomodoro', op);
     n.onclick = () => { window.focus(); n.close(); };
   }catch(e){}
 }
