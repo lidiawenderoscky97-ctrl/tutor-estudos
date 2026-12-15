@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="120">
+<meta name="versao" content="121">
 <!-- TUTOR-ESTUDOS-APP -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.png">
@@ -944,10 +944,11 @@ function ordemTopicos(m){
       || onda(a)-onda(b) || crono(a)-crono(b)).map(x=>x.t);
 }
 function proxBloco(m, planejados){
-  planejados = planejados || {};
+  planejados = planejados || {}; const res = planejados.__res || {};
   for(const t of ordemTopicos(m)){
     const bl = blocosTopico(m,t), feito = t.feitos + (planejados[t.id]||0);
     if(feito >= bl.length) continue;
+    if(res[t.id]) return null; // o que falta deste assunto já está marcado para outro dia: não pula para o próximo assunto
     if(bl[feito].fase==='questoes' && !teoriaConcluida(m,t)) continue; // teoria ainda não terminou de verdade
     return {t, ...bl[feito]};
   }
@@ -1009,7 +1010,9 @@ function montarMetas(dia, base){
   } else if(fracos[0] && revUsado + 30 <= cap*.6 && usado + 30 <= cap){ metas.push({id:uid(), tipo:'reforco', materiaId:fracos[0].m.id, topicoId:fracos[0].t.id, min:30}); usado += 30; }
   const extra = {}, plan = {}, cont = {}; let ultima = null, guarda = 0;
   metas.filter(x=>x.tipo==='conteudo').forEach(x=>{ plan[x.topicoId]=(plan[x.topicoId]||0)+(x.feita?0:1); cont[x.materiaId]=(cont[x.materiaId]||0)+1; ultima=x.materiaId; });
-  (S.config.filaAtr||[]).forEach(q => { if(q.dia > dia && q.meta.tipo==='conteudo') plan[q.meta.topicoId] = (plan[q.meta.topicoId]||0) + 1; }); // já replanejadas para outro dia
+  // pedaços de conteúdo já replanejados para um dia futuro: a matéria espera esse dia e não começa o assunto seguinte antes
+  const resFut = {}; (S.config.filaAtr||[]).forEach(q => { if(q.dia > dia && q.meta.tipo==='conteudo') resFut[q.meta.topicoId] = (resFut[q.meta.topicoId]||0) + 1; });
+  Object.defineProperty(plan, '__res', {value: resFut, enumerable: false});
   // questões já liberadas (teoria concluída) entram antes de conteúdo novo, até 2 por dia
   const prontas = [];
   S.materias.forEach(m => m.topicos.forEach(t => {
