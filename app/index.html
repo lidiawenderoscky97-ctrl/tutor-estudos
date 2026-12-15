@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="121">
+<meta name="versao" content="122">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -483,6 +483,7 @@ function migrar(){
   // v103: o padrão passou a ser "assunto só de teoria"; quem já tinha andamento no modo antigo tem o andamento convertido
   if(S.config.fasesAssunto === undefined){ if(S.materias && S.materias.length){ try{ if(!S.config.reparoParcial) repararParciais(); converterFases('teoria+questoes', 'teoria'); }catch(e){} S.config.metasSig = 'refazer'; } S.config.fasesAssunto = 'completo'; S.config.fasesV2 = 1; }
   // v110: o padrão passa a ser teoria com o tempo cheio + meta de questões separada; os blocos de teoria não mudam, só ganham as questões no fim
+  if(!S.config.fixAvanco121){ S.config.fixAvanco121 = 1; if(S.materias && S.materias.length) S.config.metasSig = 'refazer'; }
   if(!S.config.fasesV2){ S.config.fasesV2 = 1; if(S.config.fasesAssunto === 'teoria'){ S.config.fasesAssunto = 'completo'; if(S.materias && S.materias.length) S.config.metasSig = 'refazer'; } }
   setTimeout(() => { try{ if(S && S.materias && S.materias.length && !S.config.reparoParcial){ repararParciais(); save(); if(typeof render === 'function') render(); } }catch(e){} }, 0);
   if(daV1){ S.config.blocoMin = 30; S.config.blocoMax = 120; }
@@ -992,8 +993,10 @@ function montarMetas(dia, base){
   } else if(fracos[0] && revUsado + 30 <= cap*.6 && usado + 30 <= cap){ metas.push({id:uid(), tipo:'reforco', materiaId:fracos[0].m.id, topicoId:fracos[0].t.id, min:30}); usado += 30; }
   const extra = {}, plan = {}, cont = {}; let ultima = null, guarda = 0;
   metas.filter(x=>x.tipo==='conteudo').forEach(x=>{ plan[x.topicoId]=(plan[x.topicoId]||0)+(x.feita?0:1); cont[x.materiaId]=(cont[x.materiaId]||0)+1; ultima=x.materiaId; });
-  // pedaços de conteúdo já replanejados para um dia futuro: a matéria espera esse dia e não começa o assunto seguinte antes
-  const resFut = {}; (S.config.filaAtr||[]).forEach(q => { if(q.dia > dia && q.meta.tipo==='conteudo') resFut[q.meta.topicoId] = (resFut[q.meta.topicoId]||0) + 1; });
+  // pedaços de conteúdo que o ALUNO replanejou para um dia futuro: a matéria espera esse dia e não começa o assunto seguinte antes.
+  // Os que o programa distribuiu sozinho (atrasadas que não couberam) são puxados para o primeiro dia em que a matéria aparece.
+  const resFut = {}; (S.config.filaAtr||[]).forEach(q => { if(q.dia > dia && q.meta.tipo==='conteudo' && q.manual) resFut[q.meta.topicoId] = (resFut[q.meta.topicoId]||0) + 1; });
+  const puxar = t => { const fa = S.config.filaAtr||[], i = fa.findIndex(q => q.dia > dia && !q.manual && q.meta.tipo==='conteudo' && q.meta.topicoId === t); if(i >= 0) fa.splice(i, 1); };
   Object.defineProperty(plan, '__res', {value: resFut, enumerable: false});
   // questões já liberadas (teoria concluída) entram antes de conteúdo novo, até 2 por dia
   const prontas = [];
@@ -1016,6 +1019,7 @@ function montarMetas(dia, base){
     let min = minBloco(b.t, b, plan[b.t.id]);
     if(usado + min > cap){ min = piso30(cap - usado); if(min < 30) break; }
     metas.push({id:uid(), tipo:'conteudo', fase:b.fase, materiaId:e.m.id, topicoId:b.t.id, parte:b.parte, n:b.n, de:b.de, ate:b.ate, min});
+    puxar(b.t.id); // a sobra deste assunto que estava marcada para depois entra aqui
     plan[b.t.id] = (plan[b.t.id]||0)+1; extra[e.m.id] = (extra[e.m.id]||0)+min; cont[e.m.id] = (cont[e.m.id]||0)+1; ultima = e.m.id; usado += min;
   }
   return metas;
@@ -1434,7 +1438,7 @@ let replAberto = null;
 function replanejarMeta(id, dia){
   const l = S.metas[hoje()] || [], x = l.find(y => y.id === id); if(!x || x.feita) return;
   S.config.filaAtr = (S.config.filaAtr||[]).filter(q => q.meta.origemId !== (x.origemId || x.id));
-  S.config.filaAtr.push({dia, meta: copiaAtrasada(x, x.atrasada || hoje())});
+  S.config.filaAtr.push({dia, manual:true, meta: copiaAtrasada(x, x.atrasada || hoje())});
   S.metas[hoje()] = l.filter(y => y.id !== id); replAberto = null;
   gerarMetas(true); avisoHoje = `Meta replanejada para ${br(dia).slice(0,5)}. Ela entra na frente das metas daquele dia.`; save(); render();
 }
