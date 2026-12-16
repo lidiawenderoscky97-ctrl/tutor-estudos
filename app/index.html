@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="122">
+<meta name="versao" content="123">
 <!-- TUTOR-ESTUDOS-APP -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estudo Guiado</title>
@@ -1337,18 +1337,27 @@ function checarMetaBatida(){
 }
 function maisTempoTimer(v){
   const t = S.timer; if(!t) return; somAviso(true);
-  t.extraMin = (+t.extraMin||0) + v; t.metaBatida = false;
-  if(t.modo==='pomodoro'){ if(t.fase==='foco' && !t.faseInicio) t.faseInicio = Date.now(); else if(t.fase==='espera'){ t.fase='foco'; t.faseFeito=0; t.faseInicio=Date.now(); } }
+  t.extraMin = (+t.extraMin||0) + v; t.metaBatida = false; caixaAberta = null; extraConcluir = 0;
+  // o foco volta a contar na hora, mesmo que o pomodoro tenha acabado junto com a meta (estava esperando a pausa)
+  if(t.modo==='pomodoro'){ if(t.fase==='foco' && !t.faseInicio) t.faseInicio = Date.now(); else if(t.fase==='espera' || t.fase==='esperaPausa'){ t.fase='foco'; t.faseFeito=0; t.faseInicio=Date.now(); } }
   else if(!t.inicio) t.inicio = Date.now();
   avisar(`Mais ${v} min nesta meta. Bom estudo!`); save(); render(); agendarSomFim();
 }
+// meta cujo quadro de conclusão está aberto no aviso do pomodoro (lá em cima); a mesma meta, mais abaixo, não repete o quadro
+let bannerMetaId = null;
 function bannerMetaBatida(compacto){
+  bannerMetaId = null;
   const t = S.timer; if(!t || !t.metaBatida || !t.metaId) return '';
-  const {meta} = acharMeta(t.metaId); if(!meta) return '';
+  const {meta, dia} = acharMeta(t.metaId); if(!meta || meta.feita) return '';
+  if(caixaAberta !== t.metaId){ caixaAberta = t.metaId; extraConcluir = 0; extraQuando = 'hoje'; }
+  bannerMetaId = t.metaId;
+  const lista = S.metas[dia] || [], i = Math.max(0, lista.findIndex(x => x.id === meta.id));
   const bt = [15,30,45,60].map(v => `<button class="g" onclick="maisTempoTimer(${v})">+${v} min</button>`).join('');
-  return `<div class="alert ok" style="margin:0 0 14px"><b>✅ Tempo da meta cumprido!</b> Você fez ${hm(tempoTimer()/60000)} de foco, o previsto para esta meta${t.extraMin ? ' com o tempo extra' : ''}.
-    <div style="margin-top:8px">Quer mais tempo neste assunto?</div>
-    <div class="inl" style="margin:6px 0 0">${bt}<button class="b" onclick="caixaAberta='${t.metaId}';ir('hoje')">Não, concluir a meta</button></div></div>`;
+  return `<div class="alert ok" style="margin:0 0 10px"><b>✅ Tempo da meta cumprido!</b> Você fez ${hm(tempoTimer()/60000)} de foco, o previsto para esta meta${t.extraMin ? ' com o tempo extra' : ''}.
+    <div style="margin-top:8px"><b>Continuar estudando agora?</b> O cronômetro volta a contar com mais:</div>
+    <div class="inl" style="margin:6px 0 0">${bt}</div>
+    <div style="margin-top:8px">Ou <b>conclua a meta aqui embaixo</b>: registre o tempo (e as questões), e escolha entre concluir de fato ou acrescentar tempo extra hoje ou no próximo dia da matéria.</div></div>
+    <div style="margin:0 0 16px">${cardMeta(meta, i, dia !== hoje() ? dia : undefined, true)}</div>`;
 }
 setInterval(() => {
   if(!S || !S.timer){ if(somAg) cancelarSomFim(); return; }
@@ -1830,8 +1839,9 @@ function cardFixa(x,i,dia){
       <button class="b" onclick="concluirMeta('${x.id}')">Salvar</button><button class="g" onclick="caixaAberta=null;render()">Cancelar</button></div></div>`; }
   return h + `</div>`;
 }
-function cardMeta(x,i,dia){
+function cardMeta(x,i,dia,noBanner){
   if(x.tipo==='fixa') return cardFixa(x,i,dia);
+  const caixaAqui = caixaAberta===x.id && (noBanner || bannerMetaId !== x.id);
   const m = mat(x.materiaId), t = topico(m, x.topicoId);
   if(!m || !t) return '';
   const ix = indice(t.id), [cl, cc] = classe(ix.p);
@@ -1850,6 +1860,7 @@ function cardMeta(x,i,dia){
     if(ativa) h += `<button class="g" onclick="pausarTimer()">${rotuloBotaoTimer()}</button>`;
     else h += `<button class="g" onclick="iniciarMeta('${x.id}')">▶ Iniciar</button>`;
     if(caixaAberta!==x.id) h += `<button class="b" onclick="caixaAberta='${x.id}';extraConcluir=0;extraQuando='hoje';render()">Concluir</button>`;
+    else if(!caixaAqui) h += `<button class="g" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑ Concluir lá em cima</button>`;
     if(x.atrasada && !dia && !ativa) h += replAberto === x.id
       ? `<select onchange="if(this.value)replanejarMeta('${x.id}',this.value)" style="max-width:170px"><option value="">Replanejar para…</option>${opcoesDiasEstudo(7, x).map(d => `<option value="${d}">${DIAS3[parse(d).getDay()]} ${br(d).slice(0,5)}${abAtivo()?' · Ciclo '+cicloDoDia(d):''}</option>`).join('')}</select>`
       : `<button class="g" onclick="replAberto='${x.id}';render()">Replanejar</button>`;
@@ -1864,7 +1875,7 @@ function cardMeta(x,i,dia){
       <button class="g" onclick="maisTempo=null;render()">Cancelar</button></div>
       <p class="mut" style="margin:6px 0 0">O tempo extra entra logo abaixo desta meta. Se o dia passar das horas líquidas, as últimas metas de conteúdo pendentes vão para os próximos dias.</p></div>`;
   }
-  if(!x.feita && caixaAberta===x.id){
+  if(!x.feita && caixaAqui){
     const minT = ativa ? Math.max(1, Math.round(tempoTimer()/60000)) : x.min;
     const soTeoria = x.tipo==='conteudo' && x.fase==='teoria';
     h += `<div class="caixa"><b style="font-size:15.5px">Meta finalizada! ${soTeoria?'Quanto tempo levou?':'Como foi?'}</b>
@@ -1881,7 +1892,7 @@ function cardMeta(x,i,dia){
           <div class="inl" style="margin:4px 0 0">${[15,30,45,60].map(v => `<button data-extra="${v}" class="${extraConcluir===v?'b':'g'}" onclick="escolherExtra(${v},'${x.id}')">+ ${v} min</button>`).join('')}</div>
           <label style="margin-top:8px">Quando?</label>
           <div class="inl" style="margin:4px 0 0"><button data-quando="hoje" class="${extraQuando!=='prox'?'b':'g'}" onclick="escolherQuando('hoje')">Hoje mesmo</button><button data-quando="prox" class="${extraQuando==='prox'?'b':'g'}" onclick="escolherQuando('prox')">No próximo dia de ${esc(curto(m.nome, 30))} (${quandoTxt})</button></div></div></div>`; })()}
-      <div class="inl"><button class="b" id="cx_salvar" onclick="concluirMeta('${x.id}')">Salvar${extraConcluir?' e acrescentar '+extraConcluir+' min '+(extraQuando==='prox'?'no próximo dia':'hoje'):''}</button><button class="g" onclick="caixaAberta=null;extraConcluir=0;render()">Cancelar</button></div>
+      <div class="inl"><button class="b" id="cx_salvar" onclick="concluirMeta('${x.id}')">Salvar${extraConcluir?' e acrescentar '+extraConcluir+' min '+(extraQuando==='prox'?'no próximo dia':'hoje'):''}</button>${noBanner ? '' : `<button class="g" onclick="caixaAberta=null;extraConcluir=0;render()">Cancelar</button>`}</div>
       <p class="mut" style="margin:6px 0 0">${soTeoria ? 'As questões deste assunto entram nas metas quando toda a teoria estiver concluída.' : x.tipo==='revisao'?`Abaixo de ${S.config.limiar}% o assunto volta mais cedo; acima, o intervalo aumenta.`:'Seu acerto alimenta o índice do assunto e o ajuste do ciclo.'}${ativa?' Tempo preenchido pelo cronômetro.':''}</p></div>`;
   }
   return h + `</div>`;
